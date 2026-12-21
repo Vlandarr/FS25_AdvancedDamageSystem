@@ -1684,6 +1684,62 @@ function AdvancedDamageSystem.ConsoleCommands:setHorsePower(rawArgs)
     ))
 end
 
+-- Prototype of the engine swap's engine change (ADS_EngineSwap): without an
+-- argument it lists the engine options locally; with one the server reloads
+-- the vehicle with that engine.
+function AdvancedDamageSystem.ConsoleCommands:engineChange(rawArgs)
+    local args = parseArguments(rawArgs)
+    if args[1] == nil then
+        local vehicle = self:getTargetVehicle()
+        if vehicle == nil then
+            return
+        end
+        local options = ADS_EngineSwap.getEngineOptions(vehicle)
+        if #options == 0 then
+            print(string.format("ADS: '%s' has no engine options.", vehicle:getFullName()))
+            return
+        end
+        print(string.format("ADS: Engine options of '%s':", vehicle:getFullName()))
+        for _, option in ipairs(options) do
+            print(string.format("  %s %d  %-28s hp %-6s option price %-8.0f save id '%s'%s",
+                option.isFitted and "*" or " ", option.index, tostring(option.name),
+                option.hp ~= nil and string.format("%.0f", option.hp) or "-", option.price,
+                tostring(option.saveId), option.vehicleName ~= nil and (" name '" .. tostring(option.vehicleName) .. "'") or ""))
+        end
+        print("  Usage: ads_engineChange <optionIndex>")
+        return
+    end
+
+    if forwardRemoteCommand(self, "engineChange", rawArgs, nil) then
+        return
+    end
+
+    local targetIndex = tonumber(args[1])
+    if targetIndex == nil then
+        print("ADS Error: Usage: ads_engineChange [optionIndex]")
+        return
+    end
+    local vehicle = self:getTargetVehicle()
+    if vehicle == nil then
+        return
+    end
+    local name = vehicle:getFullName()
+    local started, reason = ADS_EngineSwap.changeEngine(vehicle, targetIndex, function(success, newVehicle, failReason)
+        if success then
+            print(string.format("ADS: Engine change done: '%s' is now '%s' with engine option %d.",
+                name, newVehicle ~= nil and newVehicle:getFullName() or "?", targetIndex))
+        else
+            print(string.format("ADS Error: Engine change of '%s' failed (%s); the vehicle was restored.",
+                name, tostring(failReason)))
+        end
+    end)
+    if not started then
+        print(string.format("ADS Error: Engine change of '%s' refused: %s", name, tostring(reason)))
+        return
+    end
+    print(string.format("ADS: Reloading '%s' with engine option %d...", name, targetIndex))
+end
+
 function AdvancedDamageSystem.ConsoleCommands:setOperatingTime(rawArgs)
     if forwardRemoteCommand(self, "setOperatingTime", rawArgs, nil) then
         return
@@ -4736,6 +4792,7 @@ addConsoleCommand("ads_shopVehicleKeys", "Writes shop vehicle catalog keys, cate
 addConsoleCommand("ads_setDirtAmount", "Sets vehicle dirt amount. Usage: ads_setDirtAmount [0.0-1.0]", "setDirtAmount", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setFuelLevel", "Sets vehicle fuel level. Usage: ads_setFuelLevel [0.0-1.0 or 0..100]", "setFuelLevel", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setHorsePower", "Sets horsepower on current vehicle. Usage: ads_setHorsePower [hp]", "setHorsePower", AdvancedDamageSystem.ConsoleCommands)
+addConsoleCommand("ads_engineChange", "Prototype: lists engine options, or reloads the current vehicle with another one. Usage: ads_engineChange [optionIndex]", "engineChange", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setOperatingTime", "Sets operating time on current vehicle. Usage: ads_setOperatingTime [hours]", "setOperatingTime", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setPlowMaxForce", "Sets maxForce on selected/attached plow. Usage: ads_setPlowMaxForce [kN]", "setPlowMaxForce", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setExcluded", "Excludes or includes the current vehicle in ADS. Usage: ads_setExcluded <true|false>", "setExcluded", AdvancedDamageSystem.ConsoleCommands)

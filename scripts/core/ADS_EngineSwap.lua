@@ -1,0 +1,262 @@
+-- ==========================================================
+--                       ENGINE SWAP
+-- ==========================================================
+-- Engine options of a vehicle (its store item's motor configurations) and
+-- the server-side change of the fitted engine option.
+--
+-- FS25 applies a configuration to an existing vehicle only while loading it,
+-- so the change reloads the vehicle the way the game's own vehicle reload
+-- does: the vehicle and every implement attached to it are saved into a
+-- temporary savegame XML with the new motor configuration, the old objects
+-- leave physics and the unique id registry, and the XML is loaded again at
+-- the same position. Only after every vehicle has loaded are the old objects
+-- deleted; a failed load deletes the new objects and puts the old ones back.
+-- Unique ids, ownership, attachments and the ADS state ride the normal save
+-- and load, so work orders and reservations keyed by unique id stay valid.
+-- A driver is moved out by the native Enterable:onDelete; the local player
+-- of a host re-enters the new vehicle.
+--
+-- The new engine option becomes the only bought motor option, so the shop
+-- cannot switch back to the old engine for free.
+--
+-- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
+-- Kit pricing, the engine box and the swap procedure build on this module.
+
+ADS_EngineSwap = ADS_EngineSwap or {}
+
+local M = ADS_EngineSwap
+
+-- ==========================================================
+--                        CONSTANTS
+-- ==========================================================
+
+M.MOTOR_CONFIG_NAME = "motor"
+
+local RELOAD_XML_NAME = "adsEngineChangeXML"
+
+-- ==========================================================
+--                      ENGINE OPTIONS
+-- ==========================================================
+
+local function getStoreItem(vehicle)
+    if vehicle == nil or vehicle.configFileName == nil or g_storeManager == nil then
+        return nil
+    end
+    return g_storeManager:getItemByXMLFilename(vehicle.configFileName)
+end
+
+local function getMotorConfigItems(vehicle)
+    local storeItem = getStoreItem(vehicle)
+    local configurations = storeItem ~= nil and storeItem.configurations or nil
+    return configurations ~= nil and configurations[M.MOTOR_CONFIG_NAME] or nil
+end
+
+--- The engine options of a vehicle in shop order: {index, saveId, name,
+--- hp, price, vehicleName, isFitted}. Empty for a vehicle without motor
+--- configurations. hp is nil when the vehicle file lists none.
+function M.getEngineOptions(vehicle)
+    local options = {}
+    local items = getMotorConfigItems(vehicle)
+    if items == nil then
+        return options
+    end
+    local fittedIndex = vehicle.configurations ~= nil and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
+    for index, item in ipairs(items) do
+        options[#options + 1] = {
+            index = index,
+            saveId = item.saveId,
+            name = item.name,
+            hp = tonumber(item.power),
+            price = tonumber(item.price) or 0,
+            vehicleName = item.vehicleName,
+            isFitted = index == fittedIndex
+        }
+    end
+    return options
+end
+
+--- Whether the vehicle offers a choice of engine.
+function M.hasEngineOptions(vehicle)
+    local items = getMotorConfigItems(vehicle)
+    return items ~= nil and #items > 1
+end
+
+-- ==========================================================
+--                     ENGINE CHANGE (SERVER)
+-- ==========================================================
+
+-- The vehicle and everything attached to it, root first, as the native
+-- reload collects them. Returns nil and a reason when one of them is not
+-- saved with the savegame: it could not be loaded again.
+local function collectReloadVehicles(vehicle, list, seen)
+    if seen[vehicle] then
+        return list
+    end
+    seen[vehicle] = true
+    if not vehicle.isVehicleSaved then
+        return nil, "attachedNotSaved"
+    end
+    list[#list + 1] = vehicle
+    if vehicle.getAttachedImplements ~= nil then
+        for _, implement in pairs(vehicle:getAttachedImplements()) do
+            if implement.object ~= nil then
+                local _, reason = collectReloadVehicles(implement.object, list, seen)
+                if reason ~= nil then
+                    return nil, reason
+                end
+            end
+        end
+    end
+    return list
+end
+
+local function getVehicleSystem()
+    return g_currentMission ~= nil and g_currentMission.vehicleSystem or nil
+end
+
+--- Whether the engine of the vehicle can be changed to the option configId
+--- now. Returns true, or false and a reason id.
+function M.canChangeEngine(vehicle, configId)
+    if vehicle == nil or vehicle.isDeleted then
+        return false, "noVehicle"
+    end
+    if not vehicle.isServer then
+        return false, "notServer"
+    end
+    local items = getMotorConfigItems(vehicle)
+    if items == nil or #items == 0 then
+        return false, "noEngineOptions"
+    end
+    if items[configId] == nil then
+        return false, "unknownEngineOption"
+    end
+    local vehicleSystem = getVehicleSystem()
+    if vehicleSystem == nil then
+        return false, "noVehicleSystem"
+    end
+    if vehicleSystem.isReloadRunning or vehicle.isReconfigurating then
+        return false, "reloadRunning"
+    end
+    local root = vehicle.rootVehicle or vehicle
+    if root ~= vehicle then
+        return false, "notRootVehicle"
+    end
+    if vehicle.getIsAIActive ~= nil and vehicle:getIsAIActive() then
+        return false, "aiActive"
+    end
+    local _, reason = collectReloadVehicles(vehicle, {}, {})
+    if reason ~= nil then
+        return false, reason
+    end
+    return true
+end
+
+-- Restores the old objects after a failed reload.
+local function restoreVehicles(vehicleSystem, vehicles)
+    for _, vehicle in ipairs(vehicles) do
+        vehicle.isReconfigurating = false
+        if not vehicle.isDeleted then
+            vehicle:addToPhysics()
+            vehicleSystem.vehicleByUniqueId[vehicle:getUniqueId()] = vehicle
+        end
+    end
+end
+
+--- Server: fits the engine option configId to the vehicle by reloading it
+--- (see the module header). callback(success, newVehicle, reason) runs once
+--- the reload has finished or failed; the call itself returns false and a
+--- reason when the change cannot start.
+function M.changeEngine(vehicle, configId, callback)
+    local canChange, reason = M.canChangeEngine(vehicle, configId)
+    if not canChange then
+        return false, reason
+    end
+
+    local vehicleSystem = getVehicleSystem()
+    local affectedVehicles = collectReloadVehicles(vehicle, {}, {})
+    local xmlFile = XMLFile.create(RELOAD_XML_NAME, "", "vehicles", Vehicle.xmlSchemaSavegame)
+    if xmlFile == nil then
+        return false, "xmlCreateFailed"
+    end
+
+    vehicleSystem.isReloadRunning = true
+    for _, affected in ipairs(affectedVehicles) do
+        affected.isReconfigurating = true
+        vehicleSystem.vehicleByUniqueId[affected:getUniqueId()] = nil
+    end
+
+    -- The saved XML carries the new engine; the live object keeps its own
+    -- values in case the load fails. Only the new option stays bought.
+    local configurations = vehicle.configurations
+    vehicle.boughtConfigurations = vehicle.boughtConfigurations or {}
+    local previousConfigId = configurations[M.MOTOR_CONFIG_NAME]
+    local previousBought = vehicle.boughtConfigurations[M.MOTOR_CONFIG_NAME]
+    configurations[M.MOTOR_CONFIG_NAME] = configId
+    vehicle.boughtConfigurations[M.MOTOR_CONFIG_NAME] = {[configId] = true}
+    local saved, saveError = pcall(vehicleSystem.saveToXML, vehicleSystem, affectedVehicles, xmlFile, {})
+    configurations[M.MOTOR_CONFIG_NAME] = previousConfigId
+    vehicle.boughtConfigurations[M.MOTOR_CONFIG_NAME] = previousBought
+    if not saved then
+        xmlFile:delete()
+        restoreVehicles(vehicleSystem, affectedVehicles)
+        vehicleSystem.isReloadRunning = false
+        Logging.error("ADS: Engine change could not save '%s': %s", tostring(vehicle.configFileName), tostring(saveError))
+        return false, "saveFailed"
+    end
+
+    for _, affected in ipairs(affectedVehicles) do
+        affected:removeFromPhysics()
+    end
+
+    local rootUniqueId = vehicle:getUniqueId()
+    local localPlayer = g_localPlayer
+    local enteredUniqueId = nil
+    if localPlayer ~= nil and localPlayer.getCurrentVehicle ~= nil then
+        local current = localPlayer:getCurrentVehicle()
+        for _, affected in ipairs(affectedVehicles) do
+            if affected == current then
+                enteredUniqueId = current:getUniqueId()
+            end
+        end
+    end
+
+    local function onLoaded(_, vehicles, loadState)
+        local success = loadState == VehicleLoadingState.OK and vehicles ~= nil
+            and #vehicles == #affectedVehicles
+        local newRoot = nil
+        if success then
+            for _, affected in ipairs(affectedVehicles) do
+                affected:delete()
+            end
+            for _, loaded in ipairs(vehicles) do
+                local uniqueId = loaded:getUniqueId()
+                if uniqueId == rootUniqueId then
+                    newRoot = loaded
+                end
+                if enteredUniqueId ~= nil and uniqueId == enteredUniqueId and localPlayer.requestToEnterVehicle ~= nil then
+                    localPlayer:requestToEnterVehicle(loaded)
+                end
+            end
+        else
+            Logging.error("ADS: Engine change failed to load '%s' (state %s, %d of %d vehicles).",
+                tostring(vehicle.configFileName), tostring(loadState),
+                vehicles ~= nil and #vehicles or 0, #affectedVehicles)
+            for _, loaded in ipairs(vehicles or {}) do
+                loaded:delete()
+            end
+            restoreVehicles(vehicleSystem, affectedVehicles)
+        end
+
+        xmlFile:delete()
+        vehicleSystem.isReloadRunning = false
+        if callback ~= nil then
+            callback(success, newRoot, success and nil or "loadFailed")
+        end
+    end
+
+    g_asyncTaskManager:addTask(function()
+        local resetVehicles, keepPosition = false, true
+        vehicleSystem:loadFromXMLFile(xmlFile, onLoaded, nil, nil, resetVehicles, keepPosition)
+    end)
+    return true
+end

@@ -1,0 +1,167 @@
+-- ADS_EngineSwap: engine options and the reload-based engine change.
+
+local function equal(actual, expected, message)
+    assert(actual == expected, message .. ": " .. tostring(actual) .. " ~= " .. tostring(expected))
+end
+
+Logging = { error = function() end }
+Vehicle = { xmlSchemaSavegame = {} }
+VehicleLoadingState = { OK = 1, ERROR = 2 }
+
+local storeItem = {
+    configurations = {
+        motor = {
+            { saveId = "1", name = "Farmall 90 C", power = 90, price = 0, vehicleName = "Farmall 90 C" },
+            { saveId = "2", name = "Farmall 100 C", power = 100, price = 3500 },
+            { saveId = "3", name = "Farmall 120 C", power = 117, price = 11000 }
+        }
+    }
+}
+g_storeManager = { getItemByXMLFilename = function() return storeItem end }
+
+local tasks = {}
+g_asyncTaskManager = { addTask = function(_, task) tasks[#tasks + 1] = task end }
+
+local createdXml = nil
+XMLFile = {
+    create = function()
+        createdXml = { deleted = false, delete = function(self) self.deleted = true end }
+        return createdXml
+    end
+}
+
+local nextLoadState = VehicleLoadingState.OK
+local loadedVehicles = {}
+local savedState = nil
+local vehicleSystem = {
+    isReloadRunning = false,
+    vehicleByUniqueId = {},
+    saveToXML = function(_, vehicles, xmlFile)
+        local root = vehicles[1]
+        savedState = {
+            count = #vehicles,
+            motor = root.configurations.motor,
+            bought = root.boughtConfigurations.motor,
+            xml = xmlFile
+        }
+    end,
+    loadFromXMLFile = function(_, xmlFile, callback, target, arguments, resetVehicles, keepPosition)
+        equal(xmlFile, createdXml, "loads the saved XML")
+        equal(resetVehicles, false, "keeps vehicles in place")
+        equal(keepPosition, true, "keeps position")
+        callback(target, loadedVehicles, nextLoadState, arguments)
+    end
+}
+g_currentMission = { vehicleSystem = vehicleSystem }
+
+local function makeVehicle(uniqueId, options)
+    options = options or {}
+    local vehicle = {
+        uniqueId = uniqueId,
+        isServer = true,
+        isVehicleSaved = options.saved ~= false,
+        configFileName = "farmall120C.xml",
+        configurations = { motor = 1 },
+        boughtConfigurations = { motor = { [1] = true } },
+        implements = options.implements or {},
+        inPhysics = true,
+        isDeleted = false,
+        aiActive = false
+    }
+    function vehicle:getUniqueId() return self.uniqueId end
+    function vehicle:getAttachedImplements() return self.implements end
+    function vehicle:removeFromPhysics() self.inPhysics = false end
+    function vehicle:addToPhysics() self.inPhysics = true end
+    function vehicle:delete() self.isDeleted = true end
+    function vehicle:getIsAIActive() return self.aiActive end
+    vehicle.rootVehicle = vehicle
+    return vehicle
+end
+
+dofile("scripts/core/ADS_EngineSwap.lua")
+local M = ADS_EngineSwap
+
+-- Engine options -------------------------------------------------------------
+local tractor = makeVehicle("tractor")
+local options = M.getEngineOptions(tractor)
+equal(#options, 3, "option count")
+equal(options[1].isFitted, true, "fitted option")
+equal(options[3].hp, 117, "hp from the motor configuration")
+equal(options[3].price, 11000, "option price")
+equal(M.hasEngineOptions(tractor), true, "has engine options")
+
+-- Refusals -------------------------------------------------------------------
+equal(select(2, M.canChangeEngine(tractor, 4)), "unknownEngineOption", "unknown option")
+tractor.aiActive = true
+equal(select(2, M.canChangeEngine(tractor, 3)), "aiActive", "AI worker active")
+tractor.aiActive = false
+local unsavedTool = makeVehicle("tool", { saved = false })
+tractor.implements = { { object = unsavedTool } }
+equal(select(2, M.canChangeEngine(tractor, 3)), "attachedNotSaved", "unsaved implement")
+local implement = makeVehicle("implement")
+implement.rootVehicle = tractor
+equal(select(2, M.canChangeEngine(implement, 1)), "notRootVehicle", "attached vehicle")
+tractor.implements = { { object = implement } }
+vehicleSystem.isReloadRunning = true
+equal(select(2, M.canChangeEngine(tractor, 3)), "reloadRunning", "reload in progress")
+vehicleSystem.isReloadRunning = false
+equal(M.canChangeEngine(tractor, 3), true, "change allowed")
+
+-- Successful change ----------------------------------------------------------
+vehicleSystem.vehicleByUniqueId = { tractor = tractor, implement = implement }
+local enterRequests = {}
+g_localPlayer = {
+    getCurrentVehicle = function() return tractor end,
+    requestToEnterVehicle = function(_, vehicle) enterRequests[#enterRequests + 1] = vehicle end
+}
+local newTractor = makeVehicle("tractor")
+local newImplement = makeVehicle("implement")
+loadedVehicles = { newTractor, newImplement }
+local result = nil
+local started = M.changeEngine(tractor, 3, function(success, newRoot, reason)
+    result = { success = success, newRoot = newRoot, reason = reason }
+end)
+equal(started, true, "change started")
+equal(savedState.count, 2, "vehicle and implement saved")
+equal(savedState.motor, 3, "saved with the new engine")
+equal(savedState.bought[3], true, "new engine bought")
+equal(savedState.bought[1], nil, "old engine no longer bought")
+equal(tractor.configurations.motor, 1, "live vehicle keeps its engine until reloaded")
+equal(tractor.boughtConfigurations.motor[1], true, "live vehicle keeps its bought engine")
+equal(tractor.inPhysics, false, "old vehicle leaves physics")
+equal(implement.inPhysics, false, "old implement leaves physics")
+equal(vehicleSystem.vehicleByUniqueId.tractor, nil, "unique id released")
+equal(vehicleSystem.isReloadRunning, true, "reload marked running")
+equal(#tasks, 1, "load queued")
+tasks[1]()
+equal(result.success, true, "reload succeeded")
+equal(result.newRoot, newTractor, "new root vehicle")
+equal(tractor.isDeleted, true, "old vehicle deleted")
+equal(implement.isDeleted, true, "old implement deleted")
+equal(enterRequests[1], newTractor, "local player re-enters")
+equal(createdXml.deleted, true, "temporary XML released")
+equal(vehicleSystem.isReloadRunning, false, "reload finished")
+
+-- Failed load restores the old objects ---------------------------------------
+tasks = {}
+local tractor2 = makeVehicle("tractor2")
+vehicleSystem.vehicleByUniqueId = { tractor2 = tractor2 }
+g_localPlayer = nil
+local failedNew = makeVehicle("tractor2")
+loadedVehicles = { failedNew }
+nextLoadState = VehicleLoadingState.ERROR
+result = nil
+equal(M.changeEngine(tractor2, 2, function(success, newRoot, reason)
+    result = { success = success, newRoot = newRoot, reason = reason }
+end), true, "second change started")
+tasks[1]()
+equal(result.success, false, "failed reload reported")
+equal(result.reason, "loadFailed", "failure reason")
+equal(failedNew.isDeleted, true, "partial load deleted")
+equal(tractor2.isDeleted, false, "old vehicle kept")
+equal(tractor2.inPhysics, true, "old vehicle back in physics")
+equal(tractor2.isReconfigurating, false, "old vehicle no longer reconfigurating")
+equal(vehicleSystem.vehicleByUniqueId.tractor2, tractor2, "unique id restored")
+equal(vehicleSystem.isReloadRunning, false, "reload flag cleared after failure")
+
+print("ADS_EngineSwapTest passed")
