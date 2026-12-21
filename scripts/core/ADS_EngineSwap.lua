@@ -26,6 +26,13 @@
 -- Options without transmission names form one group. The transmission name
 -- per option is the one ADS_VehicleProfile reads to type the gearbox.
 --
+-- An option's hp is the power its torque curve produces, the figure ADS
+-- simulates with (peakMotorPower x 1.36), not the store label: mods often
+-- label options with hp their curves never reach. The curve of an option
+-- that is not fitted is read from the vehicle XML with the native fallback
+-- to the first motor configuration; the store label stays as labelHp and
+-- is the hp when no curve can be read.
+--
 -- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
 -- Kit pricing, the engine box and the swap procedure build on this module.
 
@@ -40,6 +47,10 @@ local M = ADS_EngineSwap
 M.MOTOR_CONFIG_NAME = "motor"
 
 local RELOAD_XML_NAME = "adsEngineChangeXML"
+
+local MOTOR_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).motor"
+-- ADS states engine power in metric hp per kW (ADS_VehicleProfile).
+local HP_PER_KW = 1.36
 
 -- ==========================================================
 --                      ENGINE OPTIONS
@@ -83,10 +94,88 @@ local function getOptionTransmissionName(vehicle, storeItem, index)
     return nil
 end
 
+-- Value of a motor attribute with the native fallback to the first motor
+-- configuration.
+local function getMotorValue(xmlFile, key, fallbackKey, attribute)
+    local value = xmlFile:getValue(key .. attribute)
+    if value == nil then
+        value = xmlFile:getValue(fallbackKey .. attribute)
+    end
+    return tonumber(value)
+end
+
+-- Torque points {rpm, torque} of one motor key, nil when it has none.
+local function readTorquePoints(xmlFile, key, maxRpm)
+    local points = nil
+    local i = 0
+    while true do
+        local pointKey = string.format("%s.torque(%d)", key, i)
+        if not xmlFile:hasProperty(pointKey) then
+            break
+        end
+        local torque = tonumber(xmlFile:getValue(pointKey .. "#torque"))
+        local rpm = tonumber(xmlFile:getValue(pointKey .. "#rpm"))
+        local normRpm = tonumber(xmlFile:getValue(pointKey .. "#normRpm"))
+        if rpm == nil and normRpm ~= nil and maxRpm ~= nil then
+            rpm = normRpm * maxRpm
+        end
+        if torque ~= nil and rpm ~= nil then
+            points = points or {}
+            points[#points + 1] = { rpm, torque }
+        end
+        i = i + 1
+    end
+    return points
+end
+
+-- Peak of rpm x torque along a linearly interpolated curve. Inside a segment
+-- the product is a parabola, so its vertex is checked besides the points.
+local function getPeakCurveProduct(points)
+    local peak = 0
+    for i, point in ipairs(points) do
+        peak = math.max(peak, point[1] * point[2])
+        local nextPoint = points[i + 1]
+        if nextPoint ~= nil and nextPoint[1] > point[1] then
+            local slope = (nextPoint[2] - point[2]) / (nextPoint[1] - point[1])
+            if slope < 0 then
+                local intercept = point[2] - slope * point[1]
+                local vertexRpm = -intercept / (2 * slope)
+                if vertexRpm > point[1] and vertexRpm < nextPoint[1] then
+                    peak = math.max(peak, vertexRpm * (intercept + slope * vertexRpm))
+                end
+            end
+        end
+    end
+    return peak
+end
+
+-- Power of one engine option's torque curve in hp, nil when the vehicle XML
+-- has no readable curve. Torque is in kNm, so kNm x rad/s gives kW.
+local function getOptionCurveHp(vehicle, index)
+    local xmlFile = vehicle.xmlFile
+    if xmlFile == nil or xmlFile.getValue == nil or xmlFile.hasProperty == nil then
+        return nil
+    end
+    local key = string.format(MOTOR_KEY, index - 1)
+    local fallbackKey = string.format(MOTOR_KEY, 0)
+    local torqueScale = getMotorValue(xmlFile, key, fallbackKey, "#torqueScale") or 1
+    local maxRpm = getMotorValue(xmlFile, key, fallbackKey, "#maxRpm")
+    local points = readTorquePoints(xmlFile, key, maxRpm) or readTorquePoints(xmlFile, fallbackKey, maxRpm)
+    if points == nil then
+        return nil
+    end
+    local peakKw = getPeakCurveProduct(points) * torqueScale * math.pi / 30
+    if peakKw <= 0 then
+        return nil
+    end
+    return peakKw * HP_PER_KW
+end
+
 --- The engine options of a vehicle in shop order: {index, saveId, name,
---- hp, price, vehicleName, transmission, isFitted, isSwapTarget,
+--- hp, labelHp, price, vehicleName, transmission, isFitted, isSwapTarget,
 --- isReference}. Empty for a vehicle without motor configurations. hp is
---- nil when the vehicle file lists none. Swap targets share the fitted
+--- the torque curve's power, else the store label (labelHp); nil when the
+--- vehicle file has neither. Swap targets share the fitted
 --- option's transmission (the fitted option included: a same-engine swap);
 --- the reference is the cheapest swap target, lowest index first.
 function M.getEngineOptions(vehicle)
@@ -98,11 +187,13 @@ function M.getEngineOptions(vehicle)
     local storeItem = getStoreItem(vehicle)
     local fittedIndex = vehicle.configurations ~= nil and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
     for index, item in ipairs(items) do
+        local labelHp = tonumber(item.power)
         options[#options + 1] = {
             index = index,
             saveId = item.saveId,
             name = item.name,
-            hp = tonumber(item.power),
+            hp = getOptionCurveHp(vehicle, index) or labelHp,
+            labelHp = labelHp,
             price = tonumber(item.price) or 0,
             vehicleName = item.vehicleName,
             transmission = getOptionTransmissionName(vehicle, storeItem, index),

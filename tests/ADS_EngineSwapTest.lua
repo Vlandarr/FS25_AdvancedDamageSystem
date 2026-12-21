@@ -90,6 +90,59 @@ equal(options[3].hp, 117, "hp from the motor configuration")
 equal(options[3].price, 11000, "option price")
 equal(M.hasEngineOptions(tractor), true, "has engine options")
 
+equal(options[3].labelHp, 117, "store label kept")
+
+-- Torque curve power ------------------------------------------------------------
+local function mockXml(values)
+    return {
+        getValue = function(_, key) return values[key] end,
+        hasProperty = function(_, key)
+            for valueKey in pairs(values) do
+                if string.sub(valueKey, 1, #key) == key then
+                    return true
+                end
+            end
+            return false
+        end
+    }
+end
+local function near(actual, expected, label)
+    if actual == nil or math.abs(actual - expected) > 0.5 then
+        error(string.format("%s: %s ~= %s", label, tostring(actual), tostring(expected)), 2)
+    end
+end
+local motorKey = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).motor"
+-- Farmall C: normRpm curve on the first option; later options only scale it.
+local farmallXml = {}
+farmallXml[string.format(motorKey, 0) .. "#torqueScale"] = 0.364
+farmallXml[string.format(motorKey, 0) .. "#maxRpm"] = 2300
+for i, point in ipairs({ { 0.45, 0.9 }, { 0.5, 0.97 }, { 0.59, 1 }, { 0.72, 1 }, { 0.86, 0.88 }, { 1, 0.72 } }) do
+    local pointKey = string.format(motorKey, 0) .. string.format(".torque(%d)", i - 1)
+    farmallXml[pointKey .. "#normRpm"] = point[1]
+    farmallXml[pointKey .. "#torque"] = point[2]
+end
+farmallXml[string.format(motorKey, 2) .. "#torqueScale"] = 0.474
+local curveTractor = makeVehicle("curveTractor")
+curveTractor.xmlFile = mockXml(farmallXml)
+local curveOptions = M.getEngineOptions(curveTractor)
+near(curveOptions[1].hp, 90.2, "first option curve power")
+near(curveOptions[2].hp, 90.2, "option without motor values inherits the first")
+near(curveOptions[3].hp, 117.5, "scaled curve power")
+equal(curveOptions[3].labelHp, 117, "label beside curve power")
+
+-- Massey 397 (mod): rpm curve, labelled 87 hp, produces about 151 hp.
+local masseyXml = {}
+masseyXml[string.format(motorKey, 0) .. "#torqueScale"] = 0.635
+masseyXml[string.format(motorKey, 0) .. "#maxRpm"] = 2500
+for i, point in ipairs({ { 850, 0.85 }, { 1100, 0.97 }, { 1298, 1 }, { 1584, 1 }, { 1892, 0.88 }, { 2200, 0.72 }, { 2500, 0.35 } }) do
+    local pointKey = string.format(motorKey, 0) .. string.format(".torque(%d)", i - 1)
+    masseyXml[pointKey .. "#rpm"] = point[1]
+    masseyXml[pointKey .. "#torque"] = point[2]
+end
+local massey = makeVehicle("massey")
+massey.xmlFile = mockXml(masseyXml)
+near(M.getEngineOptions(massey)[1].hp, 150.6, "curve power instead of the store label")
+
 equal(options[1].isSwapTarget and options[3].isSwapTarget, true, "one group without transmission names")
 equal(options[1].isReference, true, "cheapest option is the price reference")
 
