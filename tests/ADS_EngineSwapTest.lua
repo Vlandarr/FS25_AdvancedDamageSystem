@@ -90,6 +90,35 @@ equal(options[3].hp, 117, "hp from the motor configuration")
 equal(options[3].price, 11000, "option price")
 equal(M.hasEngineOptions(tractor), true, "has engine options")
 
+equal(options[1].isSwapTarget and options[3].isSwapTarget, true, "one group without transmission names")
+equal(options[1].isReference, true, "cheapest option is the price reference")
+
+-- Engine options that bundle the transmission ---------------------------------
+local farmallConfigurations = storeItem.configurations
+local farmallSpecs = storeItem.specs
+storeItem.configurations = {
+    motor = {
+        { saveId = "1", name = "T195 Active", power = 210, price = 0 },
+        { saveId = "2", name = "T195 Versu", power = 210, price = 20000 },
+        { saveId = "3", name = "T255 Active", power = 271, price = 28000 },
+        { saveId = "4", name = "T255 Versu", power = 271, price = 47000 }
+    }
+}
+storeItem.specs = { transmission = { "Active", "Versu", "Active", "Versu" } }
+local valtra = makeVehicle("valtra")
+valtra.configurations.motor = 4
+local valtraOptions = M.getEngineOptions(valtra)
+equal(valtraOptions[2].isSwapTarget, true, "same transmission is a target")
+equal(valtraOptions[1].isSwapTarget, false, "other transmission is not a target")
+equal(valtraOptions[3].isSwapTarget, false, "other transmission at more hp is not a target")
+equal(valtraOptions[2].isReference, true, "cheapest option of the fitted transmission is the reference")
+equal(valtraOptions[1].isReference, false, "cheaper option of another transmission is no reference")
+equal(select(2, M.canChangeEngine(valtra, 3)), "otherTransmission", "transmission change refused")
+equal(M.canChangeEngine(valtra, 2), true, "same transmission allowed")
+equal(M.canChangeEngine(valtra, 4), true, "same-engine swap allowed")
+storeItem.configurations = farmallConfigurations
+storeItem.specs = farmallSpecs
+
 -- Refusals -------------------------------------------------------------------
 equal(select(2, M.canChangeEngine(tractor, 4)), "unknownEngineOption", "unknown option")
 tractor.aiActive = true

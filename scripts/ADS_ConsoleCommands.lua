@@ -1701,12 +1701,15 @@ function AdvancedDamageSystem.ConsoleCommands:engineChange(rawArgs)
         end
         print(string.format("ADS: Engine options of '%s':", vehicle:getFullName()))
         for _, option in ipairs(options) do
-            print(string.format("  %s %d  %-28s hp %-6s option price %-8.0f save id '%s'%s",
-                option.isFitted and "*" or " ", option.index, tostring(option.name),
+            local mark = option.isFitted and "*" or (option.isSwapTarget and "+" or " ")
+            print(string.format("  %s %d  %-28s hp %-6s option price %-8.0f transmission %-20s save id '%s'%s%s",
+                mark, option.index, tostring(option.name),
                 option.hp ~= nil and string.format("%.0f", option.hp) or "-", option.price,
-                tostring(option.saveId), option.vehicleName ~= nil and (" name '" .. tostring(option.vehicleName) .. "'") or ""))
+                tostring(option.transmission or "-"), tostring(option.saveId),
+                option.isReference and " (price reference)" or "",
+                option.vehicleName ~= nil and (" name '" .. tostring(option.vehicleName) .. "'") or ""))
         end
-        print("  Usage: ads_engineChange <optionIndex>")
+        print("  * fitted, + swap target (same transmission). Usage: ads_engineChange <optionIndex>")
         return
     end
 

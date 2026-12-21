@@ -19,6 +19,13 @@
 -- The new engine option becomes the only bought motor option, so the shop
 -- cannot switch back to the old engine for free.
 --
+-- Some vehicles bundle the transmission into the engine options (Valtra T:
+-- each hp level as Active, Versu and Direct). A swap changes the engine
+-- only: its targets are the options with the fitted option's transmission
+-- name, and the pricing reference is the cheapest option of that group.
+-- Options without transmission names form one group. The transmission name
+-- per option is the one ADS_VehicleProfile reads to type the gearbox.
+--
 -- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
 -- Kit pricing, the engine box and the swap procedure build on this module.
 
@@ -51,15 +58,44 @@ local function getMotorConfigItems(vehicle)
     return configurations ~= nil and configurations[M.MOTOR_CONFIG_NAME] or nil
 end
 
+-- Transmission name of one engine option, from the store specs (loaded on
+-- demand) or the vehicle XML, the sources ADS_VehicleProfile uses; nil when
+-- the vehicle names none.
+local function getOptionTransmissionName(vehicle, storeItem, index)
+    if storeItem ~= nil and storeItem.specs == nil
+        and StoreItemUtil ~= nil and StoreItemUtil.loadSpecsFromXML ~= nil then
+        pcall(StoreItemUtil.loadSpecsFromXML, storeItem)
+    end
+    local specs = storeItem ~= nil and storeItem.specs or nil
+    if specs ~= nil and type(specs.transmission) == "table" then
+        local name = specs.transmission[index] or specs.transmission[1]
+        if name ~= nil then
+            return tostring(name)
+        end
+    end
+    local xmlFile = vehicle.xmlFile
+    if xmlFile ~= nil and xmlFile.hasProperty ~= nil and xmlFile.getValue ~= nil then
+        local key = string.format("vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission#name", index - 1)
+        if xmlFile:hasProperty(key) then
+            return tostring(xmlFile:getValue(key))
+        end
+    end
+    return nil
+end
+
 --- The engine options of a vehicle in shop order: {index, saveId, name,
---- hp, price, vehicleName, isFitted}. Empty for a vehicle without motor
---- configurations. hp is nil when the vehicle file lists none.
+--- hp, price, vehicleName, transmission, isFitted, isSwapTarget,
+--- isReference}. Empty for a vehicle without motor configurations. hp is
+--- nil when the vehicle file lists none. Swap targets share the fitted
+--- option's transmission (the fitted option included: a same-engine swap);
+--- the reference is the cheapest swap target, lowest index first.
 function M.getEngineOptions(vehicle)
     local options = {}
     local items = getMotorConfigItems(vehicle)
     if items == nil then
         return options
     end
+    local storeItem = getStoreItem(vehicle)
     local fittedIndex = vehicle.configurations ~= nil and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
     for index, item in ipairs(items) do
         options[#options + 1] = {
@@ -69,8 +105,23 @@ function M.getEngineOptions(vehicle)
             hp = tonumber(item.power),
             price = tonumber(item.price) or 0,
             vehicleName = item.vehicleName,
-            isFitted = index == fittedIndex
+            transmission = getOptionTransmissionName(vehicle, storeItem, index),
+            isFitted = index == fittedIndex,
+            isSwapTarget = false,
+            isReference = false
         }
+    end
+
+    local fitted = fittedIndex ~= nil and options[fittedIndex] or nil
+    local reference = nil
+    for _, option in ipairs(options) do
+        option.isSwapTarget = fitted == nil or option.transmission == fitted.transmission
+        if option.isSwapTarget and (reference == nil or option.price < reference.price) then
+            reference = option
+        end
+    end
+    if reference ~= nil then
+        reference.isReference = true
     end
     return options
 end
@@ -129,6 +180,10 @@ function M.canChangeEngine(vehicle, configId)
     end
     if items[configId] == nil then
         return false, "unknownEngineOption"
+    end
+    local target = M.getEngineOptions(vehicle)[configId]
+    if not target.isSwapTarget then
+        return false, "otherTransmission"
     end
     local vehicleSystem = getVehicleSystem()
     if vehicleSystem == nil then
