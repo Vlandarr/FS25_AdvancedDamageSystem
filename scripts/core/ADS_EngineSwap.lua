@@ -33,6 +33,12 @@
 -- to the first motor configuration; the store label stays as labelHp and
 -- is the hp when no curve can be read.
 --
+-- Shop lock: engine options are chosen only on the new-purchase store page.
+-- When the shop customizes an owned vehicle (new or used alike), its engine
+-- row shows the fitted option read-only, and the server keeps the fitted
+-- motor in any configuration change it receives, so the engine of an owned
+-- vehicle changes only through an engine swap.
+--
 -- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
 -- Kit pricing, the engine box and the swap procedure build on this module.
 
@@ -406,3 +412,130 @@ function M.changeEngine(vehicle, configId, callback)
     end)
     return true
 end
+
+-- ==========================================================
+--                        SHOP LOCK
+-- ==========================================================
+
+local function isOwnedEngineLocked()
+    local config = ADS_Config ~= nil and ADS_Config.ENGINE_SWAP or nil
+    return config == nil or config.LOCK_OWNED_ENGINE ~= false
+end
+
+-- One engine row cut to the fitted option and disabled. Per-option lists
+-- (texts, prices, icons) keep only the fitted entry. Nil when the fitted
+-- option is not among the row's options.
+local function lockEngineRow(row, fittedIndex)
+    local items = row.options
+    local count = #items
+    local position = nil
+    for i, item in ipairs(items) do
+        if type(item) == "table" and item.index == fittedIndex then
+            position = i
+            break
+        end
+    end
+    if position == nil then
+        return nil
+    end
+    local locked = {}
+    for key, value in pairs(row) do
+        if type(value) == "table" and key ~= "options" and #value == count then
+            locked[key] = { value[position] }
+        else
+            locked[key] = value
+        end
+    end
+    locked.options = { items[position] }
+    locked.defaultIndex = 1
+    locked.isDisabled = true
+    return locked
+end
+
+--- Shows an owned vehicle's engine read-only on the shop's configuration
+--- rows; returns how many rows were locked. The rows are the screen's
+--- configSelection.options sets, as the game builds them.
+function M.lockShopEngineRows(screen, vehicle)
+    local fittedIndex = vehicle ~= nil and vehicle.configurations ~= nil
+        and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
+    local selection = screen ~= nil and screen.configSelection or nil
+    if fittedIndex == nil or type(selection) ~= "table" or type(selection.options) ~= "table" then
+        return 0
+    end
+    local lockedCount = 0
+    for _, rows in pairs(selection.options) do
+        if type(rows) == "table" then
+            for i, row in ipairs(rows) do
+                if type(row) == "table" and row.name == M.MOTOR_CONFIG_NAME and type(row.options) == "table" then
+                    local locked = lockEngineRow(row, fittedIndex)
+                    if locked ~= nil then
+                        rows[i] = locked
+                        lockedCount = lockedCount + 1
+                    end
+                end
+            end
+        end
+    end
+    if type(screen.configurations) == "table" then
+        screen.configurations[M.MOTOR_CONFIG_NAME] = fittedIndex
+    end
+    return lockedCount
+end
+
+-- The configure screen builds its rows; an owned vehicle's engine row is
+-- then locked. A failure leaves the normal rows, the server check holds.
+local function processStoreItemConfigurations(screen, superFunc, storeItem, vehicle, ...)
+    local result = superFunc(screen, storeItem, vehicle, ...)
+    if vehicle ~= nil and isOwnedEngineLocked() then
+        local ok, err = pcall(M.lockShopEngineRows, screen, vehicle)
+        if not ok then
+            Logging.warning("ADS: Could not lock the engine option in the shop: %s", tostring(err))
+        end
+    end
+    return result
+end
+
+--- Keeps the fitted motor in a configuration change of an owned vehicle;
+--- returns true when the request asked for another engine.
+function M.keepFittedEngine(vehicle, buyData)
+    local configurations = buyData ~= nil and buyData.configurations or nil
+    local fittedIndex = vehicle ~= nil and vehicle.configurations ~= nil
+        and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
+    if type(configurations) ~= "table" or fittedIndex == nil then
+        return false
+    end
+    local requested = configurations[M.MOTOR_CONFIG_NAME]
+    if requested == nil or requested == fittedIndex then
+        return false
+    end
+    configurations[M.MOTOR_CONFIG_NAME] = fittedIndex
+    return true
+end
+
+local function runChangeVehicleConfigEvent(event, superFunc, connection, ...)
+    if g_server ~= nil and isOwnedEngineLocked() and event.vehicle ~= nil then
+        local buyData = event.vehicleBuyData or event.buyVehicleData
+        if M.keepFittedEngine(event.vehicle, buyData) then
+            Logging.info("ADS: Kept the fitted engine of '%s'; owned vehicles change engines by engine swap only.",
+                tostring(event.vehicle.configFileName))
+        end
+    end
+    return superFunc(event, connection, ...)
+end
+
+function M.installShopLock()
+    if M._shopLockInstalled or Utils == nil or Utils.overwrittenFunction == nil then
+        return
+    end
+    M._shopLockInstalled = true
+    if ShopConfigScreen ~= nil and ShopConfigScreen.processStoreItemConfigurations ~= nil then
+        ShopConfigScreen.processStoreItemConfigurations = Utils.overwrittenFunction(
+            ShopConfigScreen.processStoreItemConfigurations, processStoreItemConfigurations)
+    end
+    if ChangeVehicleConfigEvent ~= nil and ChangeVehicleConfigEvent.run ~= nil then
+        ChangeVehicleConfigEvent.run = Utils.overwrittenFunction(
+            ChangeVehicleConfigEvent.run, runChangeVehicleConfigEvent)
+    end
+end
+
+M.installShopLock()

@@ -5332,6 +5332,12 @@ ADS_Config = {
 -- ==========================================================
 
     -- External mains heater. The warm-up rate is net of heat lost while parked.
+    ENGINE_SWAP = {
+        -- Engine options are chosen only when buying new; the shop shows an
+        -- owned vehicle's engine read-only and the server keeps it.
+        LOCK_OWNED_ENGINE = true
+    },
+
     ENGINE_BLOCK_HEATER = {
         ENABLED = true,
         TARGET_C = 40,

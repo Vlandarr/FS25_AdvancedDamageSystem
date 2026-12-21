@@ -4,7 +4,33 @@ local function equal(actual, expected, message)
     assert(actual == expected, message .. ": " .. tostring(actual) .. " ~= " .. tostring(expected))
 end
 
-Logging = { error = function() end }
+Logging = { error = function() end, warning = function() end, info = function() end }
+Utils = {
+    overwrittenFunction = function(oldFunc, newFunc)
+        return function(self, ...) return newFunc(self, oldFunc, ...) end
+    end
+}
+-- The game's configure screen builds one row per configuration in each set.
+ShopConfigScreen = {
+    processStoreItemConfigurations = function(screen, item, vehicle)
+        screen.configurations = { motor = 1, baseColor = 2 }
+        screen.configSelection = {
+            options = { {
+                { name = "baseColor", options = { { index = 1 }, { index = 2 } }, texts = { "red", "blue" } },
+                { name = "motor", options = { { index = 1 }, { index = 2 }, { index = 3 } },
+                    texts = { "90", "100", "120" }, prices = { 0, 3500, 11000 }, defaultIndex = 1 }
+            } }
+        }
+        return "built"
+    end
+}
+local appliedConfigurations = nil
+ChangeVehicleConfigEvent = {
+    run = function(event)
+        appliedConfigurations = event.vehicleBuyData.configurations
+    end
+}
+g_server = {}
 Vehicle = { xmlSchemaSavegame = {} }
 VehicleLoadingState = { OK = 1, ERROR = 2 }
 
@@ -245,5 +271,35 @@ equal(tractor2.inPhysics, true, "old vehicle back in physics")
 equal(tractor2.isReconfigurating, false, "old vehicle no longer reconfigurating")
 equal(vehicleSystem.vehicleByUniqueId.tractor2, tractor2, "unique id restored")
 equal(vehicleSystem.isReloadRunning, false, "reload flag cleared after failure")
+
+-- Shop lock -------------------------------------------------------------------
+local owned = makeVehicle("owned")
+owned.configurations.motor = 2
+local screen = {}
+equal(ShopConfigScreen.processStoreItemConfigurations(screen, storeItem, owned), "built", "native result kept")
+local motorRow = screen.configSelection.options[1][2]
+equal(#motorRow.options, 1, "owned engine row cut to one option")
+equal(motorRow.options[1].index, 2, "fitted option shown")
+equal(motorRow.texts[1], "100", "fitted option text kept")
+equal(motorRow.prices[1], 3500, "fitted option price kept")
+equal(motorRow.isDisabled, true, "engine row read-only")
+equal(screen.configurations.motor, 2, "selection follows the fitted engine")
+equal(#screen.configSelection.options[1][1].options, 2, "other rows untouched")
+
+local newScreen = {}
+ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)
+equal(#newScreen.configSelection.options[1][2].options, 3, "new purchase keeps every engine option")
+
+ADS_Config = { ENGINE_SWAP = { LOCK_OWNED_ENGINE = false } }
+local unlockedScreen = {}
+ShopConfigScreen.processStoreItemConfigurations(unlockedScreen, storeItem, owned)
+equal(#unlockedScreen.configSelection.options[1][2].options, 3, "setting off leaves the shop as is")
+ADS_Config = nil
+
+ChangeVehicleConfigEvent.run({ vehicle = owned, vehicleBuyData = { configurations = { motor = 3, baseColor = 1 } } })
+equal(appliedConfigurations.motor, 2, "server keeps the fitted engine")
+equal(appliedConfigurations.baseColor, 1, "other changes go through")
+ChangeVehicleConfigEvent.run({ vehicle = owned, vehicleBuyData = { configurations = { baseColor = 2 } } })
+equal(appliedConfigurations.motor, nil, "request without a motor untouched")
 
 print("ADS_EngineSwapTest passed")
