@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="The new engine is being fitted. Wait a moment."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="A helper is driving the vehicle. Stop the helper first."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Detach the attached implements before the engine swap."/>
+        <text name="ads_ws_error_invalidPartType" text="The selected part class is not available for this work."/>
         <text name="ads_spare_parts_sample" text="Display sample"/>
         <text name="ads_parts_button" text="Parts"/>
         <text name="ads_parts_title" text="Spare parts"/>

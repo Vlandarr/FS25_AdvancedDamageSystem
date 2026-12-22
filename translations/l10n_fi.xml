@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Uutta moottoria asennetaan. Odota hetki."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Apulainen ajaa ajoneuvoa. Pysäytä apulainen ensin."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Irrota kytketyt työkoneet ennen moottorin vaihtoa."/>
+        <text name="ads_ws_error_invalidPartType" text="Valittu osaluokka ei ole saatavilla tähän työhön."/>
         <text name="ads_spare_parts_sample" text="Näyte"/>
         <text name="ads_parts_button" text="Varaosat"/>
         <text name="ads_parts_title" text="Varaosat"/>

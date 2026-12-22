@@ -874,7 +874,14 @@ local function getDefaultQualityForType(self, qualityType, item)
         return ADS_Consumables.getRecommendedGreaseType(item.targetId, self.vehicle)
     end
     if qualityType == QUALITY_TYPE_COMPONENT then
-        return self.defaultComponentQuality or AdvancedDamageSystem.PART_TYPES.OEM
+        local partTypes = AdvancedDamageSystem.PART_TYPES
+        local quality = self.defaultComponentQuality or partTypes.OEM
+        -- Engines are not sold used: the cheapest class they come in instead.
+        if quality == partTypes.USED and item ~= nil
+            and item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+            return partTypes.AFTERMARKET
+        end
+        return quality
     elseif qualityType == QUALITY_TYPE_CONSUMABLE then
         return self.defaultConsumableQuality or "ORIGINAL"
     end
@@ -961,6 +968,16 @@ end
 
 local function getItemQualityOptions(self, item)
     local options = getQualityOptions(item.qualityType)
+    if item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+        -- No used engine is sold, and a unit from storage keeps its make.
+        local sold = {}
+        for _, option in ipairs(options) do
+            if option.value ~= AdvancedDamageSystem.PART_TYPES.USED then
+                sold[#sold + 1] = option
+            end
+        end
+        options = sold
+    end
     if not usesNearbyParts(self) then
         return options
     end
@@ -2008,7 +2025,8 @@ do
                 items[#items + 1] = {
                     type = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE,
                     targetId = kitId,
-                    partType = self.defaultComponentQuality,
+                    partType = getDefaultQualityForType(self, QUALITY_TYPE_COMPONENT,
+                        {procedureType = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE}),
                     qualityType = QUALITY_TYPE_COMPONENT,
                     name = ADS_EngineSwap.getKitName(vehicle, kitId),
                     title = option.name,

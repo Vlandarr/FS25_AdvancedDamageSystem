@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Yeni motor takılıyor. Biraz bekle."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Aracı bir yardımcı kullanıyor. Önce onu durdur."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Motor değişiminden önce bağlı ekipmanları ayır."/>
+        <text name="ads_ws_error_invalidPartType" text="Seçilen parça sınıfı bu iş için kullanılamıyor."/>
         <text name="ads_spare_parts_sample" text="Numune"/>
         <text name="ads_parts_button" text="Parçalar"/>
         <text name="ads_parts_title" text="Yedek parçalar"/>

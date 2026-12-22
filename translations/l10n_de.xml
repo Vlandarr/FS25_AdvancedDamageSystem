@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Der neue Motor wird gerade eingebaut. Einen Moment warten."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Ein Helfer fährt das Fahrzeug. Zuerst den Helfer anhalten."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Vor dem Motortausch die angehängten Geräte abkuppeln."/>
+        <text name="ads_ws_error_invalidPartType" text="Die gewählte Teileklasse ist für diese Arbeit nicht verfügbar."/>
         <text name="ads_spare_parts_sample" text="Ausstellungsmuster"/>
         <text name="ads_parts_button" text="Ersatzteile"/>
         <text name="ads_parts_title" text="Ersatzteile"/>

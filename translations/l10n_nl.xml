@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="De nieuwe motor wordt gemonteerd. Wacht even."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Een helper bestuurt het voertuig. Stop de helper eerst."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Koppel de aangekoppelde werktuigen af voor de motorruil."/>
+        <text name="ads_ws_error_invalidPartType" text="De gekozen onderdeelklasse is niet beschikbaar voor dit werk."/>
         <text name="ads_spare_parts_sample" text="Voorbeeld"/>
         <text name="ads_parts_button" text="Onderdelen"/>
         <text name="ads_parts_title" text="Reserveonderdelen"/>

@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Новый двигатель устанавливается. Подождите немного."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Техникой управляет помощник. Сначала остановите его."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Отцепите навесное и прицепное оборудование перед заменой двигателя."/>
+        <text name="ads_ws_error_invalidPartType" text="Выбранный класс запчасти недоступен для этой работы."/>
         <text name="ads_spare_parts_sample" text="Образец"/>
         <text name="ads_parts_button" text="Запчасти"/>
         <text name="ads_parts_title" text="Запчасти"/>

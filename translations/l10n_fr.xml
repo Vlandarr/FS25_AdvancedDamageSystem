@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Le nouveau moteur est en cours de montage. Patientez un instant."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Un ouvrier conduit le véhicule. Arrêtez-le d'abord."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Dételez les outils attelés avant l'échange du moteur."/>
+        <text name="ads_ws_error_invalidPartType" text="La classe de pièce choisie n'est pas disponible pour ce travail."/>
         <text name="ads_spare_parts_sample" text="Échantillon"/>
         <text name="ads_parts_button" text="Pièces"/>
         <text name="ads_parts_title" text="Pièces détachées"/>

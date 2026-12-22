@@ -205,6 +205,7 @@
         <text name="ads_ws_error_engineSwapPending" text="Az új motor beszerelése folyik. Várj egy kicsit."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="A járművet segítő vezeti. Előbb állítsd meg."/>
         <text name="ads_ws_error_engineSwapAttachments" text="A motorcsere előtt kapcsold le a csatlakoztatott munkagépeket."/>
+        <text name="ads_ws_error_invalidPartType" text="A kiválasztott alkatrészosztály ehhez a munkához nem érhető el."/>
         <text name="ads_spare_parts_sample" text="Bemutatópéldány"/>
         <text name="ads_parts_button" text="Alkatrészek"/>
         <text name="ads_parts_title" text="Pótalkatrészek"/>

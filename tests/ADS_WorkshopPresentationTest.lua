@@ -2982,6 +2982,24 @@ end)()
     assertEqual(dialog.orderQualityById[swapId], AdvancedDamageSystem.PART_TYPES.OEM, "in the default part class")
     assertEqual(dialog.orderSelection.consumable_motorOil_replace, true, "with engine oil")
     assertEqual(dialog.orderSelection.consumable_coolant_replace, true, "and coolant")
+
+    -- Engines are not sold used: neither the selector nor the default offers it.
+    local partTypes = AdvancedDamageSystem.PART_TYPES
+    local selector = {adsOrderId = swapId, adsQualityType = "component"}
+    local savedBadge = dialog.applyQualityBadge
+    dialog.applyQualityBadge = noop
+    for state, class in ipairs({"AFTERMARKET", "OEM", "PREMIUM"}) do
+        dialog:onClickOrderQuality(state, selector)
+        assertEqual(dialog.orderQualityById[swapId], partTypes[class], "engine class " .. state)
+    end
+    dialog:onClickOrderQuality(4, selector)
+    assertEqual(dialog.orderQualityById[swapId], partTypes.PREMIUM, "there is no fourth class")
+    dialog.defaultComponentQuality = partTypes.USED
+    dialog:onClickApplyQuality()
+    assertEqual(dialog.orderQualityById[swapId], partTypes.AFTERMARKET, "used parts for the order, not for the engine")
+    dialog.defaultComponentQuality = partTypes.OEM
+    dialog:onClickApplyQuality()
+    dialog.applyQualityBadge = savedBadge
     assertEqual(cards.card1.disabled, true, "one engine per order")
     local function getUpvalue(handler, wanted)
         for index = 1, 100 do
