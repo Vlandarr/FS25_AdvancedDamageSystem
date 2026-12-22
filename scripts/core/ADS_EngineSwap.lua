@@ -25,6 +25,10 @@
 -- name, and the pricing reference is the cheapest option of that group.
 -- Options without transmission names form one group. The transmission name
 -- per option is the one ADS_VehicleProfile reads to type the gearbox.
+-- A different top speed counts as a transmission change too (Fendt 800:
+-- each engine as 40 and 50 km/h), but only when the speed the vehicle can
+-- actually reach differs: the lower of the motor's maxForwardSpeed and the
+-- fastest gear, not the speed in the option's name or label.
 --
 -- An option's hp is the power its torque curve produces, the figure ADS
 -- simulates with (peakMotorPower x 1.36), not the store label: mods often
@@ -35,7 +39,8 @@
 --
 -- Shop lock: engine options are chosen only on the new-purchase store page.
 -- When the shop customizes an owned vehicle (new or used alike), its engine
--- row shows the fitted option read-only, and the server keeps the fitted
+-- row shows the fitted option read-only (a controller focus that lands on
+-- the read-only row moves down to the next row), and the server keeps the fitted
 -- motor in any configuration change it receives, so the engine of an owned
 -- vehicle changes only through an engine swap.
 --
@@ -55,6 +60,11 @@ M.MOTOR_CONFIG_NAME = "motor"
 local RELOAD_XML_NAME = "adsEngineChangeXML"
 
 local MOTOR_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).motor"
+local TRANSMISSION_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission"
+-- Top speeds closer than this (km/h) are the same transmission.
+local TOP_SPEED_TOLERANCE = 0.5
+-- Rows the controller focus may step over to leave the read-only engine row.
+local MAX_FOCUS_STEPS = 10
 -- ADS states engine power in metric hp per kW (ADS_VehicleProfile).
 local HP_PER_KW = 1.36
 
@@ -177,12 +187,64 @@ local function getOptionCurveHp(vehicle, index)
     return peakKw * HP_PER_KW
 end
 
+-- Highest forward speed (km/h) of a transmission key's gears that state
+-- one, scaled by the highest group ratio; nil when no gear states a speed
+-- (gear-ratio transmissions).
+local function readTopGearSpeed(xmlFile, key)
+    local topSpeed = nil
+    local i = 0
+    while xmlFile:hasProperty(string.format("%s.forwardGear(%d)", key, i)) do
+        local speed = tonumber(xmlFile:getValue(string.format("%s.forwardGear(%d)#maxSpeed", key, i)))
+        if speed ~= nil and (topSpeed == nil or speed > topSpeed) then
+            topSpeed = speed
+        end
+        i = i + 1
+    end
+    if topSpeed == nil then
+        return nil
+    end
+    local topRatio = nil
+    i = 0
+    while xmlFile:hasProperty(string.format("%s.groups.group(%d)", key, i)) do
+        local ratio = tonumber(xmlFile:getValue(string.format("%s.groups.group(%d)#ratio", key, i)))
+        if ratio ~= nil and (topRatio == nil or ratio > topRatio) then
+            topRatio = ratio
+        end
+        i = i + 1
+    end
+    return topSpeed * (topRatio or 1)
+end
+
+-- Forward speed (km/h) an engine option's drivetrain can reach: the lower
+-- of the motor's maxForwardSpeed and its fastest gear, each with the native
+-- fallback to the first motor configuration. Nil when neither is stated.
+local function getOptionTopSpeed(vehicle, index)
+    local xmlFile = vehicle.xmlFile
+    if xmlFile == nil or xmlFile.getValue == nil or xmlFile.hasProperty == nil then
+        return nil
+    end
+    local motorSpeed = getMotorValue(xmlFile, string.format(MOTOR_KEY, index - 1),
+        string.format(MOTOR_KEY, 0), "#maxForwardSpeed")
+    local gearSpeed = readTopGearSpeed(xmlFile, string.format(TRANSMISSION_KEY, index - 1))
+        or readTopGearSpeed(xmlFile, string.format(TRANSMISSION_KEY, 0))
+    if motorSpeed ~= nil and gearSpeed ~= nil then
+        return math.min(motorSpeed, gearSpeed)
+    end
+    return motorSpeed or gearSpeed
+end
+
+-- Whether two top speeds are the same; an unknown speed changes nothing.
+local function isSameTopSpeed(a, b)
+    return a == nil or b == nil or math.abs(a - b) <= TOP_SPEED_TOLERANCE
+end
+
 --- The engine options of a vehicle in shop order: {index, saveId, name,
---- hp, labelHp, price, vehicleName, transmission, isFitted, isSwapTarget,
---- isReference}. Empty for a vehicle without motor configurations. hp is
+--- hp, labelHp, price, vehicleName, transmission, topSpeed, isFitted,
+--- isSwapTarget, isReference}. Empty for a vehicle without motor configurations. hp is
 --- the torque curve's power, else the store label (labelHp); nil when the
---- vehicle file has neither. Swap targets share the fitted
---- option's transmission (the fitted option included: a same-engine swap);
+--- vehicle file has neither. Swap targets share the fitted option's
+--- transmission and top speed (the fitted option included: a same-engine
+--- swap);
 --- the reference is the cheapest swap target, lowest index first.
 function M.getEngineOptions(vehicle)
     local options = {}
@@ -203,6 +265,7 @@ function M.getEngineOptions(vehicle)
             price = tonumber(item.price) or 0,
             vehicleName = item.vehicleName,
             transmission = getOptionTransmissionName(vehicle, storeItem, index),
+            topSpeed = getOptionTopSpeed(vehicle, index),
             isFitted = index == fittedIndex,
             isSwapTarget = false,
             isReference = false
@@ -212,7 +275,8 @@ function M.getEngineOptions(vehicle)
     local fitted = fittedIndex ~= nil and options[fittedIndex] or nil
     local reference = nil
     for _, option in ipairs(options) do
-        option.isSwapTarget = fitted == nil or option.transmission == fitted.transmission
+        option.isSwapTarget = fitted == nil or (option.transmission == fitted.transmission
+            and isSameTopSpeed(option.topSpeed, fitted.topSpeed))
         if option.isSwapTarget and (reference == nil or option.price < reference.price) then
             reference = option
         end
@@ -278,8 +342,13 @@ function M.canChangeEngine(vehicle, configId)
     if items[configId] == nil then
         return false, "unknownEngineOption"
     end
-    local target = M.getEngineOptions(vehicle)[configId]
+    local options = M.getEngineOptions(vehicle)
+    local target = options[configId]
     if not target.isSwapTarget then
+        local fitted = options[vehicle.configurations[M.MOTOR_CONFIG_NAME]]
+        if fitted ~= nil and target.transmission == fitted.transmission then
+            return false, "otherTopSpeed"
+        end
         return false, "otherTransmission"
     end
     local vehicleSystem = getVehicleSystem()
@@ -495,6 +564,51 @@ local function processStoreItemConfigurations(screen, superFunc, storeItem, vehi
     return result
 end
 
+local function isElementDisabled(element)
+    if element.getIsDisabled ~= nil then
+        return element:getIsDisabled() == true
+    end
+    return element.disabled == true
+end
+
+--- Moves a focus that rests on a disabled element (the read-only engine row)
+--- down to the next enabled one, so a controller can start navigating.
+--- Returns true when the focus moved.
+function M.moveFocusOffDisabled()
+    if FocusManager == nil or FocusManager.getFocusedElement == nil
+        or FocusManager.getNextFocusElement == nil or FocusManager.setFocus == nil then
+        return false
+    end
+    local focused = FocusManager:getFocusedElement()
+    if focused == nil or not isElementDisabled(focused) then
+        return false
+    end
+    local element = focused
+    for _ = 1, MAX_FOCUS_STEPS do
+        local nextElement = FocusManager:getNextFocusElement(element, FocusManager.BOTTOM)
+        if nextElement == nil or nextElement == element or nextElement == focused then
+            return false
+        end
+        element = nextElement
+        if not isElementDisabled(element) then
+            FocusManager:setFocus(element)
+            return true
+        end
+    end
+    return false
+end
+
+-- The screen sets its first focus when it shows the store item; afterwards
+-- the focus leaves a locked engine row.
+local function afterSetStoreItem(screen, storeItem, vehicle)
+    if vehicle ~= nil and isOwnedEngineLocked() then
+        local ok, err = pcall(M.moveFocusOffDisabled)
+        if not ok then
+            Logging.warning("ADS: Could not move the shop focus off the engine row: %s", tostring(err))
+        end
+    end
+end
+
 --- Keeps the fitted motor in a configuration change of an owned vehicle;
 --- returns true when the request asked for another engine.
 function M.keepFittedEngine(vehicle, buyData)
@@ -531,6 +645,9 @@ function M.installShopLock()
     if ShopConfigScreen ~= nil and ShopConfigScreen.processStoreItemConfigurations ~= nil then
         ShopConfigScreen.processStoreItemConfigurations = Utils.overwrittenFunction(
             ShopConfigScreen.processStoreItemConfigurations, processStoreItemConfigurations)
+    end
+    if ShopConfigScreen ~= nil and ShopConfigScreen.setStoreItem ~= nil and Utils.appendedFunction ~= nil then
+        ShopConfigScreen.setStoreItem = Utils.appendedFunction(ShopConfigScreen.setStoreItem, afterSetStoreItem)
     end
     if ChangeVehicleConfigEvent ~= nil and ChangeVehicleConfigEvent.run ~= nil then
         ChangeVehicleConfigEvent.run = Utils.overwrittenFunction(

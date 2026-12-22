@@ -8,7 +8,25 @@ Logging = { error = function() end, warning = function() end, info = function() 
 Utils = {
     overwrittenFunction = function(oldFunc, newFunc)
         return function(self, ...) return newFunc(self, oldFunc, ...) end
+    end,
+    appendedFunction = function(oldFunc, newFunc)
+        return function(...) oldFunc(...); newFunc(...) end
     end
+}
+-- Focus: three rows top to bottom; the screen focuses the first one.
+local focusRows = { { name = "motor" }, { name = "baseColor" }, { name = "wheels" } }
+for i, row in ipairs(focusRows) do
+    row.getIsDisabled = function(self) return self.isLocked == true end
+    row.below = focusRows[i + 1]
+end
+FocusManager = {
+    BOTTOM = "bottom",
+    getFocusedElement = function(self) return self.focused end,
+    getNextFocusElement = function(_, element, direction)
+        assert(direction == "bottom", "moves down")
+        return element.below or element
+    end,
+    setFocus = function(self, element) self.focused = element end
 }
 -- The game's configure screen builds one row per configuration in each set.
 ShopConfigScreen = {
@@ -22,6 +40,10 @@ ShopConfigScreen = {
             } }
         }
         return "built"
+    end,
+    setStoreItem = function(screen, item, vehicle)
+        focusRows[1].isLocked = vehicle ~= nil
+        FocusManager.focused = focusRows[1]
     end
 }
 local appliedConfigurations = nil
@@ -172,6 +194,32 @@ near(M.getEngineOptions(massey)[1].hp, 150.6, "curve power instead of the store 
 equal(options[1].isSwapTarget and options[3].isSwapTarget, true, "one group without transmission names")
 equal(options[1].isReference, true, "cheapest option is the price reference")
 
+-- Top speed variants (Fendt 800 mod: each engine at 40 and 50 km/h) ------
+local function addFendtOption(values, index, maxForwardSpeed, topGear)
+    local motor = string.format(motorKey, index)
+    local transmission = string.format("vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission", index)
+    values[motor .. "#maxForwardSpeed"] = maxForwardSpeed
+    values[transmission .. ".forwardGear(0)#maxSpeed"] = 22.19
+    values[transmission .. ".forwardGear(1)#maxSpeed"] = topGear
+    values[transmission .. ".groups.group(0)#ratio"] = 0.581
+    values[transmission .. ".groups.group(1)#ratio"] = 1
+end
+local fendtXml = {}
+addFendtOption(fendtXml, 0, 43, 43)
+addFendtOption(fendtXml, 1, 53, 53)
+-- A mislabelled "50 km/h" option whose drivetrain still stops at 43.
+addFendtOption(fendtXml, 2, 53, 43)
+local fendt = makeVehicle("fendt")
+fendt.xmlFile = mockXml(fendtXml)
+local fendtOptions = M.getEngineOptions(fendt)
+near(fendtOptions[1].topSpeed, 43, "top speed from motor and gears")
+near(fendtOptions[2].topSpeed, 53, "faster variant")
+near(fendtOptions[3].topSpeed, 43, "gears cap the motor speed")
+equal(fendtOptions[2].isSwapTarget, false, "another top speed is no swap target")
+equal(fendtOptions[3].isSwapTarget, true, "same actual top speed is a swap target")
+equal(select(2, M.canChangeEngine(fendt, 2)), "otherTopSpeed", "top speed change refused")
+equal(M.canChangeEngine(fendt, 3), true, "label-only speed difference allowed")
+
 -- Engine options that bundle the transmission ---------------------------------
 local farmallConfigurations = storeItem.configurations
 local farmallSpecs = storeItem.specs
@@ -285,6 +333,11 @@ equal(motorRow.prices[1], 3500, "fitted option price kept")
 equal(motorRow.isDisabled, true, "engine row read-only")
 equal(screen.configurations.motor, 2, "selection follows the fitted engine")
 equal(#screen.configSelection.options[1][1].options, 2, "other rows untouched")
+
+ShopConfigScreen.setStoreItem(screen, storeItem, owned)
+equal(FocusManager.focused, focusRows[2], "focus moves off the read-only engine row")
+ShopConfigScreen.setStoreItem({}, storeItem, nil)
+equal(FocusManager.focused, focusRows[1], "new purchase focus untouched")
 
 local newScreen = {}
 ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)
