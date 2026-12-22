@@ -29,7 +29,7 @@ local M = ADS_PartsShop
 --     qualities, at the shop price of that grade (ADS_Canisters
 --     .getGradedPartPrice), and delivered as their own shop item
 --     (ADS_ConsumablePack) rather than a parts box;
---   - an owned vehicle with several engine options also gets the engine swap
+--   - an owned vehicle with a combustion engine also gets the engine swap
 --     kits (ADS_EngineSwap.getKitEntries), listed last. An engine unit is a
 --     pallet itself, so engines are ordered apart from other parts, never
 --     packed, and delivered to pallet-sized spots. The vehicle shop lists

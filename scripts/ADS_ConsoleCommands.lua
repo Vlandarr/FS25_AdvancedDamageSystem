@@ -3823,7 +3823,7 @@ function AdvancedDamageSystem.ConsoleCommands:engineBox(rawArgs, ...)
     if vehicle == nil then return end
     local engine, parts = ADS_EngineSwap.getFittedEngineUnit(vehicle, parseArguments(rawArgs, ...)[1] == "transmission")
     if engine == nil then
-        print(string.format("ADS: '%s' has no engine options or no engine parts.", vehicle:getFullName()))
+        print(string.format("ADS: '%s' has no engine parts.", vehicle:getFullName()))
         return
     end
     local success, message = ADS_SparePartsBox.spawnEngineBox(vehicle, engine, parts[1].tier, parts, {isUsed = true})

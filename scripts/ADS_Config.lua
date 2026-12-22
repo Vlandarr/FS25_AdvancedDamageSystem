@@ -5355,7 +5355,8 @@ ADS_Config = {
             "intakeAirHeater",
             "engineControlUnit",
             "engineWiringHarness",
-            "starterMotor"
+            "starterMotor",
+            "mainHydraulicPump"
         },
         -- Gearbox parts that go with the engine when both change as one unit,
         -- by transmission type (AdvancedDamageSystem.TRANSMISSION_TYPES). A

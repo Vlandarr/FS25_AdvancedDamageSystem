@@ -48,8 +48,9 @@
 -- the fitted motor in any configuration change it receives, so the engine of
 -- an owned vehicle changes only through an engine swap.
 --
--- Swap kits: the parts menu of an owned vehicle with several engine options
--- sells one kit per swap target (ADS_PartsShop takes the entries from
+-- Swap kits: the parts menu of every owned vehicle with a combustion engine
+-- sells one kit per swap target; a vehicle with a single engine option gets
+-- its own engine new (ADS_PartsShop takes the entries from
 -- getKitEntries, on the client and again on the server). A kit is one engine
 -- unit on its own pallet (ADS_SparePartsBox, ENGINE_ID) with a record per
 -- included part (ENGINE_SWAP.PARTS that engine has). Its price is
@@ -81,9 +82,8 @@
 -- What follows the power of the new engine: the oil capacities, at no cost
 -- (levels are shares of the capacity, so the gearbox and hydraulic oil keep
 -- their fill, quality and condition), and the size grades of air filter and
--- battery, which are replaced when they are too small. The hydraulic pump and
--- the steering stay as built (spec.hydraulicHp) until an engine needs another
--- type of pump (ADS_Hydraulic.needsLargerPump), which is then replaced too.
+-- battery, which are replaced when they are too small. The hydraulic pump is
+-- part of the engine unit, so its type and flow always suit the engine.
 --
 -- Powertrain: engine and transmission as one unit, which changes to an option
 -- with another transmission or top speed. A kit id with POWERTRAIN_ID_PREFIX
@@ -92,7 +92,7 @@
 -- code. What differs:
 --   - the unit also holds the gearbox parts of its option's transmission type
 --     (ENGINE_SWAP.TRANSMISSION_PARTS); a vehicle whose type is unknown has
---     none and gets no powertrain. The hydraulic pump, PTO and axles stay;
+--     none and gets no powertrain. PTO and axles stay;
 --   - it fits every vehicle of the model, but only as the very option it came
 --     from (save id), and its price reference is the cheapest option of all;
 --   - sold new are the options an engine swap cannot reach and the fitted one;
@@ -364,6 +364,15 @@ local function getOptionData(vehicle, storeItem, index)
     return data
 end
 
+-- Name of an option. The game numbers options without a name: the only one of
+-- a vehicle is then named after the model.
+local function getItemName(item, storeItem, itemCount)
+    if item.hasDefaultName then
+        return item.vehicleName or (itemCount == 1 and storeItem.name) or item.name
+    end
+    return item.name
+end
+
 --- The engine options of a vehicle in shop order: {index, saveId, name,
 --- hp, labelHp, price, vehicleName, transmission, topSpeed, isFitted,
 --- isSwapTarget, isReference, isSpeedVariant (another option has the same
@@ -387,7 +396,7 @@ function M.getEngineOptions(vehicle)
         options[#options + 1] = {
             index = index,
             saveId = item.saveId,
-            name = item.name,
+            name = getItemName(item, storeItem, #items),
             hp = data.curveHp or labelHp,
             labelHp = labelHp,
             price = tonumber(item.price) or 0,
@@ -484,12 +493,6 @@ function M.getPowertrainOffers(vehicle, boxes)
     return offers, reference
 end
 
---- Whether the vehicle offers a choice of engine.
-function M.hasEngineOptions(vehicle)
-    local items = getMotorConfigItems(vehicle)
-    return items ~= nil and #items > 1
-end
-
 -- ==========================================================
 --                         SWAP KITS
 -- ==========================================================
@@ -500,6 +503,12 @@ end
 
 function M.isEnabled()
     return getConfig().ENABLED ~= false
+end
+
+--- Whether the engine of the vehicle can be swapped at all, if only for the
+--- same one new: every combustion engine (both sides).
+function M.isAvailable(vehicle)
+    return M.isEnabled() and getMotorConfigItems(vehicle) ~= nil and #M.getSwapPartIds(vehicle) > 0
 end
 
 --- Whether a kit id stands for engine and transmission as one unit.
@@ -678,10 +687,7 @@ end
 --- the same name: the menu marks a powertrain (engine.hasTransmission).
 function M.getKitEntries(vehicle, modelTarget, tiers)
     local entries = {}
-    if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
-        return entries
-    end
-    if #M.getSwapPartIds(vehicle) == 0 then
+    if modelTarget == nil or not M.isAvailable(vehicle) then
         return entries
     end
     local function addEntries(options, reference, isPowertrain)
@@ -1111,8 +1117,7 @@ local SWAP_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
 
 -- Whether the engine of a kit id can go into the vehicle at all.
 local function isKitAvailable(vehicle, kitId)
-    return M.isEnabled() and M.hasEngineOptions(vehicle)
-        and M.getKitOption(vehicle, kitId) ~= nil and #M.getSwapPartIds(vehicle) > 0
+    return M.isAvailable(vehicle) and M.getKitOption(vehicle, kitId) ~= nil
 end
 
 -- Vehicles whose engine is not the farm's, or is just being changed.
@@ -1147,22 +1152,18 @@ local function getVehicleRefusal(vehicle)
     return nil
 end
 
---- Parts outside the engine unit that are too small for the engine option: {type, targetId, grade} with the procedure type that
---- replaces the part.
+--- Parts outside the engine unit that are too small for the engine option:
+--- {type, targetId, grade} with the procedure type that replaces the part.
 function M.getRequiredParts(vehicle, option)
     local parts = {}
     if option.isFitted then
         return parts
     end
-    local types = ADS_Maintenance.PROCEDURE_TYPES
     for _, id in ipairs(ADS_VehicleProfile.GRADED_CONSUMABLES) do
         local grade = ADS_VehicleProfile.getLargerConsumableGrade(vehicle, id, option.hp)
         if grade ~= nil and ADS_Consumables.isConsumableApplicable(vehicle, id) then
-            parts[#parts + 1] = {type = types.REPLACE_CONSUMABLE, targetId = id, grade = grade}
+            parts[#parts + 1] = {type = ADS_Maintenance.PROCEDURE_TYPES.REPLACE_CONSUMABLE, targetId = id, grade = grade}
         end
-    end
-    if ADS_Hydraulic.needsLargerPump(vehicle, option.hp) then
-        parts[#parts + 1] = {type = types.REPLACE_COMPONENT, targetId = ADS_Hydraulic.PUMP_COMPONENT_ID}
     end
     return parts
 end
@@ -1179,10 +1180,7 @@ end
 
 -- Price of a required part; the workshop always supplies it new, in the make
 -- of the engine.
-local function getRequiredPartQuote(vehicle, part, partType, tier, ctx)
-    if part.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT then
-        return ADS_Maintenance.getComponentReplacementQuote(vehicle, part.targetId, partType, ctx)
-    end
+local function getRequiredPartQuote(vehicle, part, tier, ctx)
     return ADS_Maintenance.calculateConsumableProcedure(vehicle, part.type, part.targetId,
         ADS_PartsShop.getConsumableQuality(tier), ctx, nil, part.grade)
 end
@@ -1226,7 +1224,7 @@ function M.getSwapQuote(vehicle, kitId, partType, ctx)
     local quote = newQuote(partPrice)
     addEngineLabor(quote, vehicle, partIds, partType, ctx)
     for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
-        addWork(quote, getRequiredPartQuote(vehicle, part, partType, tier, ctx))
+        addWork(quote, getRequiredPartQuote(vehicle, part, tier, ctx))
     end
     return quote
 end
@@ -1274,33 +1272,19 @@ local function installEngineParts(vehicle, option, isPowertrain, partType, unit,
 end
 
 -- Replaces a required part as a procedure of its own would: the old part is
--- returned or sold, the step is logged and starts its warranty. A replaced
--- pump is the size of the new engine. returnPosition: where the player finds
--- the old part, as no box or stock item of theirs marks a place for it.
-local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, defectMultiplier, returnPosition)
-    local isComponent = part.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
-    local step = {type = part.type, targetId = part.targetId, returnPosition = returnPosition}
-    if isComponent then
-        step.partType = partType
-    else
-        step.consumableQuality = ADS_PartsShop.getConsumableQuality(
-            ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType))
-    end
+-- returned or sold, the step is logged and starts its warranty.
+-- returnPosition: where the player finds the old part, as no box or stock item
+-- of theirs marks a place for it.
+local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, returnPosition)
+    local step = {type = part.type, targetId = part.targetId, returnPosition = returnPosition,
+        consumableQuality = ADS_PartsShop.getConsumableQuality(
+            ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType))}
     local removed = ADS_PlayerWorkshop.getRemovedProcedurePart(ctx, vehicle, workOrder, step)
     ADS_Maintenance.collectResolvedBreakdownIds(vehicle, step)
-    local isReplaced
-    if isComponent then
-        isReplaced = vehicle:replaceADSComponent(part.targetId, partType, {defectMultiplier = defectMultiplier})
-    else
-        isReplaced = vehicle:replaceADSConsumable(part.targetId, step.consumableQuality)
-    end
-    if not isReplaced then
+    if not vehicle:replaceADSConsumable(part.targetId, step.consumableQuality) then
         Logging.warning("ADS: The engine swap of '%s' could not replace '%s'.",
             tostring(vehicle.configFileName), tostring(part.targetId))
         return
-    end
-    if part.targetId == ADS_Hydraulic.PUMP_COMPONENT_ID then
-        vehicle.spec_AdvancedDamageSystem.hydraulicHp = nil
     end
     if removed ~= nil and not ADS_OwnWorkshop.sellRemovedPartServer(ctx, vehicle, step, removed) then
         ADS_PlayerWorkshop.returnRemovedProcedurePart(vehicle, step, removed)
@@ -1424,14 +1408,12 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
         procedure.stockCost = math.max(tonumber(procedure.stockCost) or 0, 0) + partCost
     end
     if not option.isFitted then
-        local hydraulicHp = ADS_Hydraulic.getMachineHorsepower(vehicle)
-        vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp > 0 and hydraulicHp or nil
         for i, part in ipairs(requiredParts) do
             -- By hand the old parts take the place of the used up pallet.
             local returnPosition = position ~= nil and ADS_PlayerWorkshop.isSelfService(ctx)
                 and {position[1] + (i - (#requiredParts + 1) * 0.5) * REPLACED_PART_SPACING,
                     position[2] + REPLACED_PART_DROP_HEIGHT, position[3]} or nil
-            replaceRequiredPart(vehicle, workOrder, ctx, part, procedure.partType, defectMultiplier, returnPosition)
+            replaceRequiredPart(vehicle, workOrder, ctx, part, procedure.partType, returnPosition)
         end
         setPendingEngine(vehicle, M.getEngineIdentity(option).saveId)
     end
@@ -1500,9 +1482,9 @@ local INSTALL_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.INSTALL_ENGINE
 --- The engine of the vehicle as the impact wrench works on it (both sides):
 --- {kitId, name, isInstalled, powertrainId}, isInstalled while any of its
 --- parts is on the vehicle; powertrainId is the kit id with the transmission,
---- nil when that is no unit here. Nil for a vehicle without a choice of engines.
+--- nil when that is no unit here. Nil for a vehicle without a combustion engine.
 function M.getHandEngine(vehicle)
-    if not M.isEnabled() or not M.hasEngineOptions(vehicle) or #M.getSwapPartIds(vehicle) == 0 then
+    if not M.isAvailable(vehicle) then
         return nil
     end
     for _, option in ipairs(M.getSwapTargets(vehicle)) do
@@ -1552,7 +1534,7 @@ local function getInstallQuote(vehicle, kitId, partType, ctx)
         ADS_PlayerWorkshop.getInstallTimeShare())
     for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
         local price = ADS_PartsShop.getUnitPrice(modelTarget, part.targetId, tier, part.grade)
-        local work = getRequiredPartQuote(vehicle, part, partType, tier, ctx)
+        local work = getRequiredPartQuote(vehicle, part, tier, ctx)
         if price == nil or work == nil then
             return nil, "calculationFailed"
         end
@@ -1669,50 +1651,30 @@ ADS_Maintenance.registerProcedureType(INSTALL_ENGINE, {
 })
 
 -- ==========================================================
---                   SAVEGAME AND NETWORK
+--                         SAVEGAME
 -- ==========================================================
 
 function M.registerSavegameSchema(schema, baseKey)
-    schema:register(XMLValueType.FLOAT, baseKey .. "#hydraulicHp",
-        "Power [hp] the hydraulic pump was built for, once an engine swap kept it")
     schema:register(XMLValueType.STRING, baseKey .. "#pendingEngine",
         "Save id of the engine option a finished engine swap still has to load")
 end
 
 function M.initializeState(vehicle)
-    local spec = vehicle.spec_AdvancedDamageSystem
-    spec.hydraulicHp = nil
-    spec.pendingEngine = nil
+    vehicle.spec_AdvancedDamageSystem.pendingEngine = nil
 end
 
 function M.saveState(vehicle, xmlFile, key)
     local spec = vehicle.spec_AdvancedDamageSystem
-    if spec.hydraulicHp ~= nil then
-        xmlFile:setValue(key .. "#hydraulicHp", spec.hydraulicHp)
-    end
     if spec.pendingEngine ~= nil then
         xmlFile:setValue(key .. "#pendingEngine", spec.pendingEngine)
     end
 end
 
 function M.loadState(vehicle, xmlFile, key)
-    local hydraulicHp = tonumber(xmlFile:getValue(key .. "#hydraulicHp"))
-    vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp ~= nil and hydraulicHp > 0 and hydraulicHp or nil
     local pendingEngine = xmlFile:getValue(key .. "#pendingEngine")
     if vehicle.isServer and pendingEngine ~= nil and pendingEngine ~= "" then
         setPendingEngine(vehicle, pendingEngine)
     end
-end
-
--- A swap changes hydraulicHp only together with the engine option, so the
--- reload brings it to the clients; the pending option stays on the server.
-function M.writeStream(vehicle, streamId)
-    streamWriteFloat32(streamId, vehicle.spec_AdvancedDamageSystem.hydraulicHp or 0)
-end
-
-function M.readStream(vehicle, streamId)
-    local hydraulicHp = streamReadFloat32(streamId)
-    vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp > 0 and hydraulicHp or nil
 end
 
 -- ==========================================================

@@ -112,13 +112,13 @@ ADS_UsedFluids = {disposeServiceFluidServer = function(_, key, liters) disposed[
 local leased, contract = false, false
 ADS_Leasing = {isLeasedVehicle = function() return leased end}
 ADS_RepairContracts = {isContractVehicle = function() return contract end}
--- A turbocharger from 110 hp on, a larger battery and pump from 150 hp on.
+-- A turbocharger from 110 hp on, a larger battery and air filter from 150 hp on.
 local grades = {battery = "S", airFilter = "S"}
 ADS_VehicleProfile = {
     GRADED_CONSUMABLES = {"airFilter", "battery"},
     getConsumableGrade = function(_, key) return grades[key] end,
     getLargerConsumableGrade = function(_, key, horsepower)
-        return key == "battery" and horsepower >= 150 and "M" or nil
+        return grades[key] ~= nil and horsepower >= 150 and "M" or nil
     end,
     getBrandReliability = function() return 1, 1 end,
     getHasTurbochargerAtPower = function(_, horsepower) return horsepower ~= nil and horsepower >= 110 end,
@@ -127,11 +127,6 @@ ADS_VehicleProfile = {
     getTransmissionTypeWithMotor = function(_, _, name)
         return ({Active = "powershift", Direct = "variable"})[name] or "unknown"
     end
-}
-ADS_Hydraulic = {
-    PUMP_COMPONENT_ID = "mainHydraulicPump",
-    getMachineHorsepower = function(vehicle) return vehicle.spec_AdvancedDamageSystem.hydraulicHp or 100 end,
-    needsLargerPump = function(_, horsepower) return horsepower >= 150 end
 }
 dofile("scripts/core/workshop/ADS_DealerWorkshop.lua")
 
@@ -152,9 +147,10 @@ local storeItem = {xmlFilename = "farmall.xml", name = "Farmall", defaultConfigu
 g_storeManager = {getItemByXMLFilename = function(_, filename) return filename == "farmall.xml" and storeItem or nil end}
 
 -- The vehicle has these parts; the turbocharger comes with the engine.
-local ENGINE_IDS = {"cylinderPistonCranktrain", "cylinderHeadValveTrain", "engineOilPump", "injectorSet", "starterMotor"}
+local ENGINE_IDS = {"cylinderPistonCranktrain", "cylinderHeadValveTrain", "engineOilPump", "injectorSet", "starterMotor",
+    "mainHydraulicPump"}
 local function applicableIds(vehicle)
-    local ids = {"radiator", "alternator", "mainHydraulicPump", unpack(ENGINE_IDS)}
+    local ids = {"radiator", "alternator", unpack(ENGINE_IDS)}
     if vehicle.hasTurbo then ids[#ids + 1] = "turbocharger" end
     for _, id in ipairs(vehicle.gearboxIds or {}) do ids[#ids + 1] = id end
     return ids
@@ -237,6 +233,7 @@ local function partList(kitOption) return table.concat(E.getSwapPartIds(vehicle,
 equal(partList():find("turbocharger"), nil, "the fitted engine has no turbocharger")
 equal(partList(option):find("turbocharger") ~= nil, true, "the bigger engine comes with one")
 equal(partList(option):find("starterMotor") ~= nil, true, "the starter motor goes with the engine")
+equal(partList(option):find("mainHydraulicPump") ~= nil, true, "and so does the hydraulic pump, whatever the engine size")
 equal(partList(option):find("alternator"), nil, "the alternator stays in the vehicle")
 
 local offer = quote(vehicle, swap("3"))
@@ -284,22 +281,22 @@ end
 local large = E.getKitOption(vehicle, "engineSwap:4")
 equal(requiredIds(option), "", "a similar engine needs no other part")
 equal(offer.materialPrice, 0, "and pays for none")
-equal(requiredIds(large), "battery,mainHydraulicPump", "a large one needs a battery and a pump")
+equal(requiredIds(large), "airFilter,battery", "a large one needs a battery and an air filter")
 local largeOffer = quote(vehicle, swap("4"))
 labor = 0
 for _, id in ipairs(E.getSwapPartIds(vehicle, large)) do
     labor = labor + quote(vehicle, {type = types.REPLACE_COMPONENT, targetId = id, partType = PART_TYPES.OEM}).laborPrice
 end
-local pumpOffer = quote(vehicle, {type = types.REPLACE_COMPONENT, targetId = "mainHydraulicPump", partType = PART_TYPES.OEM})
 local originalQuality = ADS_PartsShop.getConsumableQuality("OEM")
 local dealer = W.getContext(TYPES.DEALER, vehicle, {noCache = true})
 local batteryOffer = M.calculateConsumableProcedure(vehicle, types.REPLACE_CONSUMABLE, "battery", originalQuality, dealer, nil, "M")
+local filterOffer = M.calculateConsumableProcedure(vehicle, types.REPLACE_CONSUMABLE, "airFilter", originalQuality, dealer, nil, "M")
 local smallBattery = M.calculateConsumableProcedure(vehicle, types.REPLACE_CONSUMABLE, "battery", originalQuality, dealer)
 equal(batteryOffer.materialPrice > smallBattery.materialPrice, true, "the battery is priced in the new size")
-near(largeOffer.price, largeOffer.partPrice + pumpOffer.partPrice + batteryOffer.materialPrice + largeOffer.laborPrice,
+near(largeOffer.price, largeOffer.partPrice + filterOffer.materialPrice + batteryOffer.materialPrice + largeOffer.laborPrice,
     "their price is part of the swap")
-near(largeOffer.materialPrice, batteryOffer.materialPrice, "shop supplies are charged on the battery alone")
-near(largeOffer.laborPrice, labor + pumpOffer.laborPrice + batteryOffer.laborPrice, "so is their labor")
+near(largeOffer.materialPrice, filterOffer.materialPrice + batteryOffer.materialPrice, "shop supplies are charged on them alone")
+near(largeOffer.laborPrice, labor + filterOffer.laborPrice + batteryOffer.laborPrice, "so is their labor")
 
 -- One order cannot also work on a part the swap replaces.
 local batteryWork = {type = types.REPLACE_CONSUMABLE, targetId = "battery"}
@@ -358,9 +355,7 @@ equal(vehicle.fluids.coolant, 0, "nor coolant")
 near(disposed.motorOil, 5, "old oil is disposed of")
 equal(#spawned, 0, "the dealer keeps the old engine, as any replaced part")
 equal(spec.pendingEngine, "3", "the engine option waits for the reload")
-equal(spec.hydraulicHp, 100, "the pump keeps the power it was built for")
-equal(spec.components.mainHydraulicPump.resource, 0.4, "and stays")
-equal(vehicle.consumables.battery.isNew, nil, "so does the battery")
+equal(vehicle.consumables.battery.isNew, nil, "the battery stays")
 local entry = spec.maintenanceLog[#spec.maintenanceLog]
 equal(entry.procedureType, types.SWAP_ENGINE, "the swap is logged")
 equal(entry.targetId, "engineSwap:3", "with its engine")
@@ -373,18 +368,17 @@ refused(swap("2"), "engineSwapPending", "no second swap before the reload")
 -- A large engine: the parts it needs are replaced, logged and guaranteed.
 local grown = newVehicle(2)
 local grownSpec = grown.spec_AdvancedDamageSystem
-grownSpec.activeBreakdowns = {PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1}}
+grownSpec.activeBreakdowns = {MAIN_HYDRAULIC_PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1}}
 runOrder(grown, TYPES.DEALER, {swap("4", PART_TYPES.PREMIUM)})
 equal(grownSpec.components.mainHydraulicPump.resource, 1, "the pump is new")
 equal(grownSpec.components.mainHydraulicPump.partType, PART_TYPES.PREMIUM, "in the ordered make")
-equal(grownSpec.hydraulicHp, nil, "and follows the new engine")
-equal(grownSpec.activeBreakdowns.PUMP_FAILURE, nil, "its fault is gone")
+equal(grownSpec.activeBreakdowns.MAIN_HYDRAULIC_PUMP_FAILURE, nil, "its fault is gone")
 equal(grown.consumables.battery.quality, ADS_PartsShop.getConsumableQuality("PREMIUM"), "the battery is new")
-equal(grown.consumables.airFilter.isNew, nil, "the air filter stays")
+equal(grown.consumables.airFilter.isNew, true, "and the air filter")
 local log = grownSpec.maintenanceLog
 equal(#log, 3, "each part has its log entry")
 equal(log[1].targetId .. "," .. log[2].targetId .. "," .. log[3].targetId,
-    "battery,mainHydraulicPump,engineSwap:4", "in the order of the work")
+    "airFilter,battery,engineSwap:4", "in the order of the work")
 equal(log[1].price + log[2].price, 0, "the swap carries the cost")
 equal(ADS_Warranty.getActiveCoverage(grown, "mainHydraulicPump") ~= nil, true, "the pump is under warranty")
 grownSpec.pendingEngine = nil
@@ -434,7 +428,6 @@ E.saveState(vehicle, xmlFile, "ads")
 local loaded = newVehicle(2)
 E.initializeState(loaded)
 E.loadState(loaded, xmlFile, "ads")
-equal(loaded.spec_AdvancedDamageSystem.hydraulicHp, 100, "pump power is saved")
 E.updatePendingChanges(16)
 equal(changes[#changes].vehicle, loaded, "the loaded vehicle gets its engine")
 finish(true)
@@ -448,18 +441,6 @@ local count = #changes
 E.loadState(newVehicle(2), xmlFile, "ads")
 E.updatePendingChanges(16)
 equal(#changes, count, "the fitted engine needs no reload")
-
-local stream, cursor = {}, 0
-streamWriteFloat32 = function(_, value) stream[#stream + 1] = value end
-streamReadFloat32 = function() cursor = cursor + 1; return stream[cursor] end
-E.writeStream(vehicle, 1)
-E.writeStream(newVehicle(2), 1)
-local client, plainClient = newVehicle(3), newVehicle(2)
-E.readStream(client, 1)
-E.readStream(plainClient, 1)
-equal(cursor, #stream, "stream is symmetric")
-equal(client.spec_AdvancedDamageSystem.hydraulicHp, 100, "clients know the pump power")
-equal(plainClient.spec_AdvancedDamageSystem.hydraulicHp, nil, "an untouched vehicle has none")
 print("ADS_EngineSwapWorkOrder: pending reload passed")
 
 -- ==========================================================
@@ -526,7 +507,7 @@ equal(rebuiltSpec.components.cylinderPistonCranktrain.resource, before, "and not
 local same = newVehicle(2)
 runOrder(same, TYPES.DEALER, {swap("2")})
 equal(same.spec_AdvancedDamageSystem.pendingEngine, nil, "the same engine needs no reload")
-equal(same.spec_AdvancedDamageSystem.hydraulicHp, nil, "and changes no power")
+equal(same.spec_AdvancedDamageSystem.components.mainHydraulicPump.resource, 1, "but has a new pump")
 equal(same.spec_AdvancedDamageSystem.components.injectorSet.resource, 1, "its parts are new")
 
 -- An own workshop that buys the kit returns the old engine.
@@ -694,9 +675,9 @@ near(offer.laborHours, fittingHours * P.getInstallTimeShare(), "and takes the re
 offer = quote(byHand, fitting("4", big), TYPES.PLAYER)
 local model = ADS_PartsShop.getModelTarget(byHand)
 local batteryPrice = ADS_PartsShop.getUnitPrice(model, "battery", "OEM", "M")
-local pumpPrice = ADS_PartsShop.getUnitPrice(model, "mainHydraulicPump", "OEM")
+local filterPrice = ADS_PartsShop.getUnitPrice(model, "airFilter", "OEM", "M")
 equal(batteryPrice > ADS_PartsShop.getUnitPrice(model, "battery", "OEM", "S"), true, "the larger battery costs more")
-near(offer.price, batteryPrice + pumpPrice, "the larger engine brings a battery and a pump")
+near(offer.price, batteryPrice + filterPrice, "the larger engine brings a battery and an air filter")
 equal(offer.laborHours > fittingHours * P.getInstallTimeShare(), true, "which take time as well")
 byHand.fluids.coolant = 1
 handRefused(fitting("3", small), "engineFluidsNotDrained", "nobody fills an empty engine bay")
@@ -723,7 +704,7 @@ ADS_ConsumablePack = {isPack = function() return false end, spawnRemovedPartServ
 end}
 ADS_Consumables.extractPartState = function(owner, key) return {quality = owner.consumables[key].quality} end
 local _, unfinished = M.submitWorkOrder(byHand, TYPES.PLAYER, {fitting("4", big)})
-near(paid, -(batteryPrice + pumpPrice), "the parts are paid at the start")
+near(paid, -(batteryPrice + filterPrice), "the parts are paid at the start")
 equal(ADS_SparePartsBox.getReservation(big), byHand.uniqueId, "and the pallet is reserved")
 equal(M.cancelWorkOrder(byHand), true, "until the player gives up: " .. unfinished.status)
 equal(paid, 0, "which returns the money")
@@ -741,17 +722,16 @@ end
 equal(#spawned, 0, "there is no old engine left to return")
 equal(handSpec.pendingEngine, "4", "the vehicle reloads with its engine")
 equal(byHand.consumables.battery.isNew, true, "the battery is new")
-equal(handSpec.components.mainHydraulicPump.resource, 1, "so is the pump")
+equal(byHand.consumables.airFilter.isNew, true, "so is the air filter")
 equal(#returned, 2, "the parts they replace come back")
-equal(returned[1].id .. "," .. returned[2].id, "battery,mainHydraulicPump", "both of them")
-near(returned[2].options.partState.resource, 0.4, "in their condition")
+equal(returned[1].id .. "," .. returned[2].id, "airFilter,battery", "both of them")
 equal(table.concat(returned[1].options.position, ","), "3.7,1.15,2", "where the pallet was")
 equal(table.concat(returned[2].options.position, ","), "4.3,1.15,2", "side by side")
-near(paid, -(batteryPrice + pumpPrice), "the two new parts are paid once")
+near(paid, -(batteryPrice + filterPrice), "the two new parts are paid once")
 entry = handSpec.maintenanceLog[#handSpec.maintenanceLog]
 equal(entry.procedureType, types.INSTALL_ENGINE, "the work is logged")
 equal(entry.targetId, "engineSwap:4", "with its engine")
-near(entry.price, batteryPrice + pumpPrice, "and its price")
+near(entry.price, batteryPrice + filterPrice, "and its price")
 equal(#handSpec.maintenanceLog, 4, "next to the removal and the two parts")
 equal(ADS_Warranty.getActiveCoverage(byHand, "cylinderHeadValveTrain"), nil, "own work has no dealer warranty")
 handRefused(removal("4"), "engineSwapUnavailable", "the new engine is not known before the reload")
@@ -787,7 +767,7 @@ equal(#E.getInstalledPartIds(undecided) >= #ENGINE_IDS, true, "the dealer fits t
 equal(#spawned, 0, "and finds no old one")
 equal(undecided.spec_AdvancedDamageSystem.pendingEngine, "3", "the vehicle reloads with it")
 
--- A used engine brings no used pump along: the one it requires is new.
+-- A used engine brings its own pump along, as every other part.
 local pumped = newVehicle(2)
 pumped.size, pumped.fluids = byHand.size, {motorOil = 0, coolant = 0}
 local pumpedSpec = pumped.spec_AdvancedDamageSystem
@@ -797,8 +777,7 @@ local worn = unitBox("worn", "4", 160, {isUsed = true, resource = 0.3})
 g_currentMission.vehicleSystem.vehicles = {pumped, worn}
 runOrder(pumped, TYPES.PLAYER, {fitting("4", worn)})
 near(pumpedSpec.components.injectorSet.resource, 0.3, "the used engine keeps its wear")
-equal(pumpedSpec.components.mainHydraulicPump.resource, 1, "the pump is new")
-equal(pumpedSpec.components.mainHydraulicPump.partType, PART_TYPES.OEM, "in a sold make")
+near(pumpedSpec.components.mainHydraulicPump.resource, 0.3, "and so does its pump")
 print("ADS_EngineSwapWorkOrder: fitting by hand passed")
 
 -- ==========================================================
@@ -877,10 +856,10 @@ equal(plain.text, "Farmall 120 C, 120 hp", "the smaller one by name")
 equal(plain.sectorText, "120 hp", "and by power")
 equal(plain.price, 0, "it costs nothing")
 equal(#plain.notes, 0, "and changes nothing else")
-near(needy.price, batteryPrice + pumpPrice, "the larger one costs its parts")
+near(needy.price, batteryPrice + filterPrice, "the larger one costs its parts")
 equal(needy.reason, nil, "it can be paid")
 equal(needy.realSeconds > plain.realSeconds, true, "and takes longer")
-equal(wheel.getWorkText("Fit", needy):find("$" .. (batteryPrice + pumpPrice) .. "  ·  resets  ·  needs more", 1, true) ~= nil,
+equal(wheel.getWorkText("Fit", needy):find("$" .. (batteryPrice + filterPrice) .. "  ·  resets  ·  needs more", 1, true) ~= nil,
     true, "the card shows the price and says what for")
 farm.getBalance = function() return 10 end
 state, options = openInstall()
@@ -964,7 +943,7 @@ equal(M.isEngineSwapTopUp(alone, oilTopUp), false, "but not for an engine alone"
 -- The dealer's order: other gearbox parts, every fluid out.
 valtraSpec.activeBreakdowns = {
     POWERSHIFT_GEAR_SET_FAILURE = {componentId = "powershiftGearSet", stage = 1},
-    PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1},
+    RADIATOR_FAILURE = {componentId = "radiator", stage = 1},
     ENGINE_ECONOMY_FIRMWARE = {stage = 1}, TRANSPORT_TRANSMISSION_TUNING = {stage = 1}
 }
 disposed = {}
@@ -974,9 +953,9 @@ equal(valtraSpec.components.transmissionHydraulicControl.resource, 1, "new contr
 equal(valtraSpec.components.powershiftClutchPack, nil, "and no powershift clutches")
 equal(valtraSpec.components.powershiftGearSet, nil, "nor gears")
 equal(valtraSpec.components.turbocharger.resource, 1, "the larger engine has a turbocharger")
-equal(valtraSpec.components.mainHydraulicPump.resource, 0.4, "the hydraulic pump stays")
+equal(valtraSpec.components.mainHydraulicPump.resource, 1, "the hydraulic pump is new")
 equal(valtraSpec.activeBreakdowns.POWERSHIFT_GEAR_SET_FAILURE, nil, "gearbox faults leave with it")
-equal(valtraSpec.activeBreakdowns.PUMP_FAILURE ~= nil, true, "others stay")
+equal(valtraSpec.activeBreakdowns.RADIATOR_FAILURE ~= nil, true, "others stay")
 equal(valtraSpec.activeBreakdowns.ENGINE_ECONOMY_FIRMWARE, nil, "the engine is untuned")
 equal(valtraSpec.activeBreakdowns.TRANSPORT_TRANSMISSION_TUNING, nil, "and so is the transmission")
 for _, key in ipairs({"motorOil", "coolant", "transmissionHydraulicOil"}) do
@@ -1049,7 +1028,7 @@ equal(#spawned[1].parts, #ENGINE_IDS + #ACTIVE_IDS, "and all their parts")
 for _, id in ipairs(ACTIVE_IDS) do
     equal(C.isComponentInstalled(field, id), false, id .. " is off the vehicle")
 end
-equal(C.isComponentInstalled(field, "mainHydraulicPump"), true, "the hydraulic pump is not")
+equal(C.isComponentInstalled(field, "alternator"), true, "the alternator is not")
 
 -- An engine pallet or a powertrain fits now, each as what it is.
 local function powertrainBox(id, saveId, hp, partIds)
@@ -1105,3 +1084,65 @@ equal(quote(bare, powertrain(types.REMOVE_ENGINE, "a1"), TYPES.PLAYER).reason, "
 equal(quote(bare, {type = types.REMOVE_ENGINE, targetId = "engineSwap:a1"}, TYPES.PLAYER).allowed, true, "the engine is")
 equal(quote(bare, powertrain(types.SWAP_ENGINE, "d1"), TYPES.DEALER).allowed, true, "a workshop fits both")
 print("ADS_EngineSwapWorkOrder: powertrain by hand passed")
+
+-- ==========================================================
+--                     ONLY ONE ENGINE
+-- ==========================================================
+
+-- The game numbers an option without a name.
+local soloItem = {xmlFilename = "solo.xml", name = "Pathfinder", defaultConfigurationIds = {motor = 1}, price = 100000,
+    configurations = {motor = {{saveId = "1", name = "1", hasDefaultName = true, power = 105, price = 0}}},
+    specs = {transmission = {"Active"}}}
+local getOtherItem = g_storeManager.getItemByXMLFilename
+g_storeManager.getItemByXMLFilename = function(self, filename)
+    return filename == "solo.xml" and soloItem or getOtherItem(self, filename)
+end
+local function newSolo(workshopType, overrides)
+    local solo, soloSpec = newValtra(workshopType, overrides)
+    solo.configFileName = "solo.xml"
+    return solo, soloSpec
+end
+local solo, soloSpec = newSolo()
+equal(E.getKitName(solo, "engineSwap:1"), "Engine swap: Pathfinder, 105 hp", "the engine is named after the model")
+runOrder(solo, TYPES.DEALER, {{type = types.SWAP_ENGINE, targetId = "engineSwap:1", partType = PART_TYPES.PREMIUM}})
+for _, id in ipairs(ENGINE_IDS) do
+    equal(soloSpec.components[id].resource, 1, id .. " is new")
+    equal(soloSpec.components[id].partType, PART_TYPES.PREMIUM, id .. " has the ordered make")
+end
+equal(soloSpec.components.powershiftGearSet.resource, 0.4, "the transmission stays")
+equal(soloSpec.pendingEngine, nil, "no reload for the same engine")
+runOrder(solo, TYPES.DEALER, {powertrain(types.SWAP_ENGINE, "1")})
+for _, id in ipairs(ACTIVE_IDS) do equal(soloSpec.components[id].resource, 1, id .. " is new as well") end
+equal(soloSpec.pendingEngine, nil, "again without a reload")
+
+-- By hand: out as either unit and back in.
+local soloHand, soloHandSpec = newSolo(TYPES.PLAYER, {fluids = {motorOil = 0, coolant = 0, transmissionHydraulicOil = 0}})
+local soloBlock = {sections = {}, components = {{id = "cylinderPistonCranktrain"}}}
+equal(wheel.addEngineSection(soloHand, {}, soloBlock, 1), 2, "the wheel has an engine sector")
+equal(soloBlock.sections[2].text, "Pathfinder, 105 hp", "with its name")
+spawned = {}
+runOrder(soloHand, TYPES.PLAYER, {powertrain(types.REMOVE_ENGINE, "1")})
+equal(#spawned, 1, "one pallet")
+equal(C.isComponentInstalled(soloHand, "mainHydraulicPump"), false, "the pump is off with it")
+local soloPallet = unitBox("solo", "1", 105, {partIds = ENGINE_IDS})
+local soloState = soloPallet[SPEC].state
+soloState.vehicleModel, soloState.hasTransmission, soloState.engineParts = "solo.xml", true, spawned[1].parts
+g_currentMission.vehicleSystem.vehicles = {soloHand, soloPallet}
+runOrder(soloHand, TYPES.PLAYER, {powertrain(types.INSTALL_ENGINE, "1", soloPallet)})
+near(soloHandSpec.components.mainHydraulicPump.resource, 0.4, "and back on with its wear")
+equal(#E.getInstalledPartIds(soloHand, true), #ENGINE_IDS + #ACTIVE_IDS, "every part is back")
+equal(soloHandSpec.pendingEngine, nil, "without a reload")
+
+-- An electric vehicle has no engine to swap.
+local electric = newSolo()
+local getComponents = C.getApplicableComponents
+C.getApplicableComponents = function(target)
+    if target ~= electric then return getComponents(target) end
+    return {C.getComponentDefinition("radiator"), C.getComponentDefinition("mainHydraulicPump")}
+end
+equal(E.isAvailable(electric), false, "none in an electric vehicle")
+equal(E.getHandEngine(electric), nil, "not by hand either")
+equal(quote(electric, {type = types.SWAP_ENGINE, targetId = "engineSwap:1", partType = PART_TYPES.OEM}).allowed, false,
+    "and no workshop swaps it")
+C.getApplicableComponents = getComponents
+print("ADS_EngineSwapWorkOrder: single engine passed")

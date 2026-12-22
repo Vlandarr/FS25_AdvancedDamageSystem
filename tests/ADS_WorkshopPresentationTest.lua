@@ -2930,7 +2930,7 @@ end)()
         {saveId = "3", name = "160 C", hp = 160, isSwapTarget = true}
     }
     local E = ADS_EngineSwap
-    E.hasEngineOptions = function() return true end
+    E.isAvailable = function() return true end
     E.getEngineOptions = function() return engines end
     E.getSwapPartIds = function() return {"injectorSet"} end
     E.getRequiredParts = function(_, option)

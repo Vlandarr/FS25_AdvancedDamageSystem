@@ -169,8 +169,16 @@ table.remove(applicable)
 equal(hasKits(tractor), false, "no kits without a combustion engine")
 applicable[#applicable + 1] = "cylinderPistonCranktrain"
 local allEngines = storeItem.configurations.motor
-storeItem.configurations.motor = {allEngines[1]}
-equal(hasKits(tractor), false, "no kits with a single engine option")
+storeItem.configurations.motor = {{saveId = "1", name = "1", hasDefaultName = true, power = 90, price = 0}}
+tractor.configurations.motor = 1
+local onlyKits = E.getKitEntries(tractor, target, {"AFTERMARKET", "OEM", "PREMIUM"})
+equal(#onlyKits, 1, "a single engine option gives one kit")
+equal(onlyKits[1].componentId, "engineSwap:1", "for the same engine")
+equal(onlyKits[1].name, "Engine swap: Farmall, 90 hp", "named after the model")
+equal(onlyKits[1].isInstalled, true, "marked as the fitted one")
+equal(onlyKits[1].prices.OEM, parts, "at the price of its parts")
+equal(select(4, S.quoteOrder(tractor, {{componentId = "engineSwap:1", tier = "OEM", count = 1}})), true, "it can be ordered")
+tractor.configurations.motor = 2
 storeItem.configurations.motor = allEngines
 
 -- ==========================================================

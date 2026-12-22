@@ -97,7 +97,6 @@ local M = ADS_Hydraulic
 --                         CONSTANTS
 -- ==========================================================
 
-M.PUMP_COMPONENT_ID = "mainHydraulicPump"
 M.PUMP_TYPES = {GEAR = "gear", LOAD_SENSING = "loadSensing"}
 M.AUTO_THROTTLE_MODES = {NONE = "none", PROPORTIONAL = "proportional", STEPPED = "stepped"}
 M.HYDRAULIC_AUTO_THROTTLE_STATE_ID = "HYDRAULIC_AUTO_THROTTLE"
@@ -378,12 +377,8 @@ end
 --                       PUMP DATA
 -- ----------------------------------------------------------
 
---- Engine power (hp) the pump and the steering were built for, 0 without a
---- motor. An engine swap that keeps the pump records it (spec.hydraulicHp).
-function M.getMachineHorsepower(vehicle)
-    local spec = vehicle.spec_AdvancedDamageSystem
-    local hydraulicHp = number(spec ~= nil and spec.hydraulicHp, 0, 0)
-    if hydraulicHp > 0 then return hydraulicHp end
+-- Engine power (hp) the estimates of pump and steering go by, 0 without a motor.
+local function getMachineHorsepower(vehicle)
     local motor = vehicle.getMotor ~= nil and vehicle:getMotor() or nil
     return motor ~= nil and number(motor.peakMotorPower, 0, 0) * 1.36 or 0
 end
@@ -397,7 +392,7 @@ function M.getPowerSteeringEstimate(vehicle)
     local year = number(spec ~= nil and spec.year, 2000)
     if year < C.POWER_STEERING_FROM_YEAR then return false end
     if year < C.LOW_POWER_STEERING_FROM_YEAR then
-        local horsepower = M.getMachineHorsepower(vehicle)
+        local horsepower = getMachineHorsepower(vehicle)
         if horsepower > 0 and horsepower < C.LOW_POWER_MAX_HP then return false end
     end
     return true
@@ -499,7 +494,7 @@ function M.getAutoThrottleEstimate(vehicle, pumpType)
     if family == "light" then return M.AUTO_THROTTLE_MODES.NONE end
 
     if pumpType == nil then
-        local horsepower = M.getMachineHorsepower(vehicle)
+        local horsepower = getMachineHorsepower(vehicle)
         pumpType = resolve(vehicle, "pumpType",
             horsepower >= config().LOAD_SENSING_MIN_HP and M.PUMP_TYPES.LOAD_SENSING or M.PUMP_TYPES.GEAR)
     end
@@ -553,21 +548,10 @@ function M.getEffectiveAutoThrottleMode(vehicle, pump)
     return M.AUTO_THROTTLE_MODES.NONE, baseSource or "estimate"
 end
 
---- Whether an engine of this power needs another pump: the vehicle has an
---- estimated gear pump and machines of that power have a load sensing one.
-function M.needsLargerPump(vehicle, horsepower)
-    if number(horsepower, 0, 0) < config().LOAD_SENSING_MIN_HP or ADS_Components == nil
-        or not ADS_Components.hasComponent(vehicle, M.PUMP_COMPONENT_ID) then
-        return false
-    end
-    local pump = M.resolvePump(vehicle)
-    return pump.type == M.PUMP_TYPES.GEAR and pump.sources.type == "estimate"
-end
-
 function M.resolvePump(vehicle)
     local C = config()
     local motor = vehicle.getMotor ~= nil and vehicle:getMotor() or nil
-    local horsepower = M.getMachineHorsepower(vehicle)
+    local horsepower = getMachineHorsepower(vehicle)
     local massKg = getOwnMassKg(vehicle)
     local pump, sources = {}, {}
     local capacity = C.LIFT_CAPACITY_PER_MASS

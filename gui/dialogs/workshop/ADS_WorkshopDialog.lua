@@ -2074,8 +2074,7 @@ do
     end
 
     local function hasEngineSwap(vehicle)
-        return ADS_EngineSwap ~= nil and ADS_EngineSwap.isEnabled() and ADS_EngineSwap.hasEngineOptions(vehicle)
-            and #ADS_EngineSwap.getSwapPartIds(vehicle) > 0
+        return ADS_EngineSwap ~= nil and ADS_EngineSwap.isAvailable(vehicle)
     end
 
     ADS_WorkshopDialog.registerOrderItemProvider("engineSwap", {

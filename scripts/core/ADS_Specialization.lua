@@ -955,7 +955,6 @@ function AdvancedDamageSystem:onWriteStream(streamId, connection)
         return
     end
 
-    ADS_EngineSwap.writeStream(self, streamId)
     ADS_VehicleState.writeStream(self, streamId)
     ADS_Thermal.writeStream(self, streamId)
     ADS_Electrical.writeStream(self, streamId)
@@ -982,7 +981,6 @@ function AdvancedDamageSystem:onReadStream(streamId, connection)
     if self:getIsADSExcluded() then
         return
     end
-    ADS_EngineSwap.readStream(self, streamId)
     ADS_VehicleState.readStream(self, streamId)
     ADS_Thermal.readStream(self, streamId, true)
     ADS_Electrical.readStream(self, streamId)

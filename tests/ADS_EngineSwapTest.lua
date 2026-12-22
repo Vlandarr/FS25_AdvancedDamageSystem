@@ -139,7 +139,15 @@ equal(#options, 3, "option count")
 equal(options[1].isFitted, true, "fitted option")
 equal(options[3].hp, 117, "hp from the motor configuration")
 equal(options[3].price, 11000, "option price")
-equal(M.hasEngineOptions(tractor), true, "has engine options")
+local allItems = storeItem.configurations.motor
+storeItem.name = "Pathfinder"
+storeItem.configurations.motor = {{saveId = "1", name = "1", hasDefaultName = true, power = 90, price = 0}}
+equal(#M.getEngineOptions(tractor), 1, "a model with one engine has one option")
+equal(M.getEngineOptions(tractor)[1].name, "Pathfinder", "an unnamed only engine is named after the model")
+storeItem.configurations.motor[2] = {saveId = "2", name = "2", hasDefaultName = true, vehicleName = "Pathfinder XL"}
+equal(M.getEngineOptions(tractor)[1].name, "1", "one of several keeps its number")
+equal(M.getEngineOptions(tractor)[2].name, "Pathfinder XL", "unless it names the vehicle")
+storeItem.configurations.motor = allItems
 
 equal(options[3].labelHp, 117, "store label kept")
 

@@ -127,20 +127,6 @@ near(pump.rearLift, 4000 * C.LIFT_CAPACITY_PER_MASS.REAR, 0.01, "estimated rear 
 equal(H.resolvePump(makeTractor("data/vehicles/test/big.xml", 300, 10)).type, "loadSensing",
     "large unknown tractor estimates load sensing")
 
--- An engine swap leaves the pump as it was built, unless machines of the new
--- power have a load sensing pump.
-local swapped = makeTractor("data/vehicles/test/unknown.xml", 300, 4)
-swapped.spec_AdvancedDamageSystem.hydraulicHp = 100
-pump = H.resolvePump(swapped)
-equal(pump.type, "gear", "swapped engine keeps the pump type")
-near(pump.maxFlow, C.FLOW_BASE_LPM + C.FLOW_PER_HP_LPM * 100, 0.01, "swapped engine keeps the flow")
-equal(H.needsLargerPump(swapped, C.LOAD_SENSING_MIN_HP - 1), false, "a gear pump serves smaller engines")
-equal(H.needsLargerPump(swapped, C.LOAD_SENSING_MIN_HP), true, "larger ones need load sensing")
-equal(H.needsLargerPump(makeTractor("data/vehicles/test/big.xml", 300, 10), 400), false, "a load sensing pump stays")
-check(H.setOverride(unknown, "pumpType", "gear"), "pump type is declared")
-equal(H.needsLargerPump(unknown, 300), false, "a declared pump stays")
-H.clearOverrides(unknown)
-
 check(H.setOverride(unknown, "pumpFlowLpm", 70), "console override accepted")
 pump = H.resolvePump(unknown)
 equal(pump.maxFlow, 70, "console override wins")
