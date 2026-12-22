@@ -46,11 +46,11 @@
 --
 -- Shop lock (ADS_ONLY): engine options are chosen only on the new-purchase store
 -- page. When the shop customizes an owned vehicle (new or used alike), its engine
--- row offers only the fitted option and moves below the other rows: a row
--- with a single option may refuse the controller focus
--- (MultiTextOptionElement:canReceiveFocus), and as the first row it would
--- leave the focus on the scroll bar. If the focus still starts there, it
--- moves to the first usable option once per opened vehicle. The server keeps
+-- row stays in its place, offers only the fitted option and says that an engine
+-- swap changes it. A row with a single option may refuse the controller focus
+-- (MultiTextOptionElement:canReceiveFocus), and as the first row it leaves the
+-- focus on the scroll bar; the focus then moves to the first usable option,
+-- once per opened vehicle. The server keeps
 -- the fitted motor in any configuration change it receives, so the engine of
 -- an owned vehicle changes only through an engine swap.
 --
@@ -1749,7 +1749,7 @@ local function lockEngineRow(row, fittedIndex)
 end
 
 --- Offers only an owned vehicle's fitted engine on the shop's configuration
---- rows, below the other rows; returns how many rows were locked. The rows
+--- rows, in their place; returns how many rows were locked. The rows
 --- are the screen's configSelection.options sets, as the game builds them.
 function M.lockShopEngineRows(screen, vehicle)
     local fittedIndex = vehicle ~= nil and vehicle.configurations ~= nil
@@ -1761,20 +1761,14 @@ function M.lockShopEngineRows(screen, vehicle)
     local lockedCount = 0
     for _, rows in pairs(selection.options) do
         if type(rows) == "table" then
-            local lockedRows = {}
-            for i = #rows, 1, -1 do
-                local row = rows[i]
+            for i, row in ipairs(rows) do
                 if type(row) == "table" and row.name == M.MOTOR_CONFIG_NAME and type(row.options) == "table" then
                     local locked = lockEngineRow(row, fittedIndex)
                     if locked ~= nil then
-                        table.remove(rows, i)
-                        table.insert(lockedRows, 1, locked)
+                        rows[i] = locked
+                        lockedCount = lockedCount + 1
                     end
                 end
-            end
-            for _, locked in ipairs(lockedRows) do
-                rows[#rows + 1] = locked
-                lockedCount = lockedCount + 1
             end
         end
     end
@@ -1787,8 +1781,9 @@ end
 -- The configure screen builds its rows; an owned vehicle's engine row is
 -- then locked. A failure leaves the normal rows, the server check holds.
 local function processStoreItemConfigurations(screen, superFunc, storeItem, vehicle, ...)
+    screen.adsLockedEngineVehicle = vehicle ~= nil and isOwnedEngineLocked() and vehicle or nil
     local result = superFunc(screen, storeItem, vehicle, ...)
-    if vehicle ~= nil and isOwnedEngineLocked() then
+    if screen.adsLockedEngineVehicle ~= nil then
         local ok, err = pcall(M.lockShopEngineRows, screen, vehicle)
         if not ok then
             Logging.warning("ADS: Could not lock the engine option in the shop: %s", tostring(err))
@@ -1797,9 +1792,47 @@ local function processStoreItemConfigurations(screen, superFunc, storeItem, vehi
     return result
 end
 
-local function isUsableOption(element)
+local function isOption(element)
     return MultiTextOptionElement ~= nil and element.isa ~= nil and element:isa(MultiTextOptionElement)
-        and element:canReceiveFocus()
+end
+
+local function isUsableOption(element)
+    return isOption(element) and element:canReceiveFocus()
+end
+
+local function collectSingleOptions(element, text, found)
+    for _, child in ipairs(element.elements or {}) do
+        if isOption(child) and child.texts ~= nil and #child.texts == 1 and child.texts[1] == text then
+            found[#found + 1] = child
+        end
+        collectSingleOptions(child, text, found)
+    end
+    return found
+end
+
+--- Adds to the locked engine row that an engine swap changes the engine. The
+--- game writes the option's name there and does so again when it rebuilds the
+--- rows. Without exactly one row of that name nothing is written.
+function M.labelLockedEngineRow(screen)
+    local vehicle = screen.adsLockedEngineVehicle
+    local items = getMotorConfigItems(vehicle)
+    local item = items ~= nil and items[vehicle.configurations[M.MOTOR_CONFIG_NAME]] or nil
+    if item == nil or item.name == nil then
+        return false
+    end
+    local rows = collectSingleOptions(screen.configurationLayout or screen.configurationsLayout or screen, item.name, {})
+    if #rows ~= 1 then
+        return false
+    end
+    rows[1]:setTexts({string.format(g_i18n:getText("ads_engine_swap_shop_locked"), item.name)})
+    return true
+end
+
+local function tryLabelLockedEngineRow(screen)
+    local ok, err = pcall(M.labelLockedEngineRow, screen)
+    if not ok then
+        Logging.warning("ADS: Could not label the locked engine in the shop: %s", tostring(err))
+    end
 end
 
 local function findFirstUsableOption(element)
@@ -1850,6 +1883,7 @@ end
 
 local function afterSetStoreItem(screen, storeItem, vehicle)
     screen.adsShopFocusPending = vehicle ~= nil and isOwnedEngineLocked()
+    tryLabelLockedEngineRow(screen)
     trySettleShopFocus(screen)
 end
 
@@ -1894,10 +1928,17 @@ function M.installShopLock()
         if ShopConfigScreen.setStoreItem ~= nil then
             ShopConfigScreen.setStoreItem = Utils.appendedFunction(ShopConfigScreen.setStoreItem, afterSetStoreItem)
         end
+        if ShopConfigScreen.updateConfigOptionsDisplay ~= nil then
+            ShopConfigScreen.updateConfigOptionsDisplay = Utils.appendedFunction(
+                ShopConfigScreen.updateConfigOptionsDisplay, tryLabelLockedEngineRow)
+        end
         -- The preview vehicle loads asynchronously, with the screen open.
         if ShopConfigScreen.onFinishedLoading ~= nil then
             ShopConfigScreen.onFinishedLoading = Utils.appendedFunction(
-                ShopConfigScreen.onFinishedLoading, trySettleShopFocus)
+                ShopConfigScreen.onFinishedLoading, function(screen)
+                    tryLabelLockedEngineRow(screen)
+                    trySettleShopFocus(screen)
+                end)
         end
     end
     if ChangeVehicleConfigEvent ~= nil and ChangeVehicleConfigEvent.run ~= nil then

@@ -345,8 +345,8 @@ owned.configurations.motor = 2
 local screen = {}
 equal(ShopConfigScreen.processStoreItemConfigurations(screen, storeItem, owned), "built", "native result kept")
 local lockedRows = screen.configSelection.options[1]
-local motorRow = lockedRows[#lockedRows]
-equal(motorRow.name, "motor", "locked engine row is the last row")
+local motorRow = lockedRows[2]
+equal(motorRow.name, "motor", "locked engine row keeps its place")
 equal(#motorRow.options, 1, "owned engine row cut to one option")
 equal(motorRow.options[1].index, 2, "fitted option shown")
 equal(motorRow.texts[1], "100", "fitted option text kept")
@@ -363,9 +363,10 @@ local firstRowScreen = { configSelection = { options = { {
 equal(M.lockShopEngineRows(firstRowScreen, owned), 1, "one engine row locked")
 local movedRows = firstRowScreen.configSelection.options[1]
 equal(#movedRows, 3, "no row lost")
-equal(movedRows[1].name, "baseColor", "screen starts on the next row")
-equal(movedRows[2].name, "wheel", "row order kept")
-equal(movedRows[3].name, "motor", "engine row below the others")
+equal(movedRows[1].name, "motor", "engine row stays on top")
+equal(#movedRows[1].options, 1, "with the fitted engine only")
+equal(movedRows[2].name, "baseColor", "row order kept")
+equal(movedRows[3].name, "wheel", "down to the last row")
 
 local slider = makeElement(SliderElement, "slider")
 local single = makeElement(MultiTextOptionElement, "engine", { "100" })
@@ -387,6 +388,30 @@ equal(FocusManager.focused, other, "a usable start focus is kept")
 FocusManager.focused = slider
 ShopConfigScreen.setStoreItem(focusScreen, storeItem, nil)
 equal(FocusManager.focused, slider, "new purchase focus untouched")
+
+local fittedName = storeItem.configurations.motor[2].name
+local previousI18n = g_i18n
+g_i18n = { getText = function(_, key)
+    equal(key, "ads_engine_swap_shop_locked", "text of the locked row")
+    return "%s (engine swap only)"
+end }
+single.texts = { fittedName }
+single.setTexts = function(self, texts) self.texts = texts end
+focusScreen.adsLockedEngineVehicle = owned
+ShopConfigScreen.onFinishedLoading(focusScreen)
+equal(single.texts[1], fittedName .. " (engine swap only)", "the locked row says how the engine changes")
+ShopConfigScreen.onFinishedLoading(focusScreen)
+equal(single.texts[1], fittedName .. " (engine swap only)", "only once")
+equal(#usable.texts, 2, "other rows keep their texts")
+single.texts = { fittedName }
+local twin = makeElement(MultiTextOptionElement, "design", { fittedName })
+focusScreen.elements[2].elements[4] = twin
+equal(M.labelLockedEngineRow(focusScreen), false, "two rows of that name: neither is touched")
+equal(single.texts[1], fittedName, "nor written")
+focusScreen.elements[2].elements[4] = nil
+focusScreen.adsLockedEngineVehicle = nil
+equal(M.labelLockedEngineRow(focusScreen), false, "no text without a lock")
+g_i18n = previousI18n
 
 local newScreen = {}
 ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)
