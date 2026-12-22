@@ -83,6 +83,19 @@
 -- the steering stay as built (spec.hydraulicHp) until an engine needs another
 -- type of pump (ADS_Hydraulic.needsLargerPump), which is then replaced too.
 --
+-- By hand: the player's own work with the impact wrench takes an engine out
+-- and puts one in as two orders, with the crane and scanner of a swap
+-- (ADS_PlayerWorkshop offers them, ADS_ServicePointHud shows them):
+--   - REMOVE_ENGINE puts the old engine down beside the vehicle as a used
+--     unit and dismantles every part of it. The transmission stays.
+--   - INSTALL_ENGINE fits a unit that lies nearby, for its time share of the
+--     swap's labor, and is a swap from there on. The unit is used up; the
+--     required parts are bought with the work at list price, in the make of
+--     the engine, and the old ones lie where the pallet was.
+-- Engine oil and coolant are drained by hand before both (rule engineFluids)
+-- and filled by hand afterwards. A removed engine leaves the workshops the
+-- swap order: it fits an engine all the same and has no old one to return.
+--
 -- Console: ads_engineChange changes the option and leaves the parts alone;
 -- ads_engineBox makes a unit of the fitted engine.
 
@@ -97,6 +110,8 @@ local M = ADS_EngineSwap
 M.MOTOR_CONFIG_NAME = "motor"
 -- Order id of a kit in the parts menu: the prefix and the option's save id.
 M.KIT_ID_PREFIX = "engineSwap:"
+-- An engine unit without it is not an engine (electric vehicles).
+M.CORE_PART_ID = "cylinderPistonCranktrain"
 
 local RELOAD_XML_NAME = "adsEngineChangeXML"
 
@@ -108,13 +123,16 @@ local TOP_SPEED_TOLERANCE = 0.5
 local HP_PER_KW = 1.36
 -- The store label is shown besides the actual hp when they differ by more.
 local LABEL_HP_TOLERANCE = 3
--- An engine unit without it is not an engine (electric vehicles).
-local CORE_PART_ID = "cylinderPistonCranktrain"
 local TURBO_PART_ID = "turbocharger"
 -- Engines of two options closer than this (hp) are the same engine.
 local ENGINE_HP_TOLERANCE = 1
--- Fluids that leave with the old engine.
+-- Fluids that leave with the old engine. By hand they are drained before; the
+-- amount (l) that counts as empty is the one of the drain points (ADS_FieldDrain).
 local ENGINE_FLUIDS = {"motorOil", "coolant"}
+local FLUID_RESIDUE_LITERS = 0.05
+-- Old parts that a new engine replaces lie this far (m) apart.
+local REPLACED_PART_SPACING = 0.6
+local REPLACED_PART_DROP_HEIGHT = 0.15
 -- A pending engine change is tried again after this time; a change that
 -- failed to load waits longer and is given up after MAX_LOAD_FAILURES until
 -- the savegame is loaded again.
@@ -417,11 +435,22 @@ function M.getSwapPartIds(vehicle, option)
         end
     end
     local ids = {}
-    if applicable[CORE_PART_ID] then
+    if applicable[M.CORE_PART_ID] then
         for _, id in ipairs(getConfig().PARTS or {}) do
             if applicable[id] then
                 ids[#ids + 1] = id
             end
+        end
+    end
+    return ids
+end
+
+--- Ids of the engine unit's parts that are on the vehicle (both sides).
+function M.getInstalledPartIds(vehicle)
+    local ids = {}
+    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+        if ADS_Components.isComponentInstalled(vehicle, id) then
+            ids[#ids + 1] = id
         end
     end
     return ids
@@ -886,13 +915,25 @@ end
 
 local SWAP_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
 
--- Texts of getReloadObstacle and the vehicles whose engine is not the farm's.
-local function getVehicleRefusal(vehicle)
+-- Whether the engine of a kit id can go into the vehicle at all.
+local function isKitAvailable(vehicle, kitId)
+    return M.isEnabled() and M.hasEngineOptions(vehicle)
+        and M.getKitOption(vehicle, kitId) ~= nil and #M.getSwapPartIds(vehicle) > 0
+end
+
+-- Vehicles whose engine is not the farm's, or is just being changed.
+local function getEngineRefusal(vehicle)
     if ADS_Leasing.isLeasedVehicle(vehicle) or ADS_RepairContracts.isContractVehicle(vehicle) then
         return "engineSwapNotOwned"
     end
-    if M.getPendingEngine(vehicle) ~= nil then
-        return "engineSwapPending"
+    return M.getPendingEngine(vehicle) ~= nil and "engineSwapPending" or nil
+end
+
+-- The refusals above and the texts of getReloadObstacle.
+local function getVehicleRefusal(vehicle)
+    local refusal = getEngineRefusal(vehicle)
+    if refusal ~= nil then
+        return refusal
     end
     local obstacle = M.getReloadObstacle(vehicle)
     if obstacle == "aiActive" then
@@ -943,6 +984,29 @@ local function getRequiredPartQuote(vehicle, part, partType, tier, ctx)
         ADS_PartsShop.getConsumableQuality(tier), ctx, nil, part.grade)
 end
 
+local function newQuote(partPrice)
+    return {price = partPrice, materialPrice = 0, partPrice = partPrice,
+        laborPrice = 0, laborHours = 0, duration = 0}
+end
+
+local function addWork(quote, work)
+    local materialPrice = work.materialPrice or 0
+    quote.price = quote.price + (work.partPrice or 0) + materialPrice + work.laborPrice
+    quote.materialPrice = quote.materialPrice + materialPrice
+    quote.laborPrice = quote.laborPrice + work.laborPrice
+    quote.laborHours = quote.laborHours + work.laborHours
+    quote.duration = quote.duration + work.duration
+end
+
+-- Adds the labor of engine parts whose price is part of the unit; laborShare
+-- is the share of a replacement that removing or fitting alone takes.
+local function addEngineLabor(quote, vehicle, partIds, partType, ctx, laborShare)
+    for _, id in ipairs(partIds) do
+        addWork(quote, ADS_Maintenance.getComponentReplacementQuote(vehicle, id, partType, ctx,
+            {partMultiplier = 0, laborMultiplier = laborShare}))
+    end
+end
+
 --- Price of the swap: the engine unit (partPrice, waived for a unit from
 --- storage), the required parts and the labor of both. materialPrice holds
 --- only what shop supplies are charged on, as in an order for that part.
@@ -956,21 +1020,10 @@ function M.getSwapQuote(vehicle, kitId, partType, ctx)
     local partIds = M.getSwapPartIds(vehicle, option)
     local partPrice = M.getKitPrice(modelTarget, partIds, option, reference, tier)
         * ADS_Workshop.getPartMultiplier(ctx, ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT)
-    local quote = {price = partPrice, materialPrice = 0, partPrice = partPrice,
-        laborPrice = 0, laborHours = 0, duration = 0}
-    local function addWork(work)
-        local materialPrice = work.materialPrice or 0
-        quote.price = quote.price + (work.partPrice or 0) + materialPrice + work.laborPrice
-        quote.materialPrice = quote.materialPrice + materialPrice
-        quote.laborPrice = quote.laborPrice + work.laborPrice
-        quote.laborHours = quote.laborHours + work.laborHours
-        quote.duration = quote.duration + work.duration
-    end
-    for _, id in ipairs(partIds) do
-        addWork(ADS_Maintenance.getComponentReplacementQuote(vehicle, id, partType, ctx, {partMultiplier = 0}))
-    end
+    local quote = newQuote(partPrice)
+    addEngineLabor(quote, vehicle, partIds, partType, ctx)
     for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
-        addWork(getRequiredPartQuote(vehicle, part, partType, tier, ctx))
+        addWork(quote, getRequiredPartQuote(vehicle, part, partType, tier, ctx))
     end
     return quote
 end
@@ -1019,10 +1072,11 @@ end
 
 -- Replaces a required part as a procedure of its own would: the old part is
 -- returned or sold, the step is logged and starts its warranty. A replaced
--- pump is the size of the new engine.
-local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, defectMultiplier)
+-- pump is the size of the new engine. returnPosition: where the player finds
+-- the old part, as no box or stock item of theirs marks a place for it.
+local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, defectMultiplier, returnPosition)
     local isComponent = part.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
-    local step = {type = part.type, targetId = part.targetId}
+    local step = {type = part.type, targetId = part.targetId, returnPosition = returnPosition}
     if isComponent then
         step.partType = partType
     else
@@ -1061,6 +1115,17 @@ local function drainEngineFluids(vehicle, ctx)
     end
 end
 
+-- Puts a removed engine down as a used unit, by default beside the vehicle.
+local function spawnRemovedEngine(vehicle, engine, parts, position)
+    local spawned, message = ADS_SparePartsBox.spawnEngineBox(vehicle, engine, parts[1].tier, parts,
+        {isUsed = true, position = position})
+    if not spawned then
+        Logging.error("ADS: The removed engine of '%s' could not be placed: %s",
+            tostring(vehicle.configFileName), tostring(message))
+    end
+    return spawned == true
+end
+
 -- The old engine is sold by the storekeeper when the workshop does so with
 -- removed parts, else it lies where the fitted unit was or beside the vehicle.
 local function returnOldEngine(vehicle, procedure, ctx, engine, parts, position)
@@ -1072,14 +1137,11 @@ local function returnOldEngine(vehicle, procedure, ctx, engine, parts, position)
         boxed = true, tier = parts[1].tier, state = {resource = resource}, engineParts = parts}) then
         return
     end
-    local spawned, message = ADS_SparePartsBox.spawnEngineBox(vehicle, engine, parts[1].tier, parts,
-        {isUsed = true, position = position})
-    if not spawned then
-        Logging.error("ADS: The removed engine of '%s' could not be placed: %s",
-            tostring(vehicle.configFileName), tostring(message))
-    end
+    spawnRemovedEngine(vehicle, engine, parts, position)
 end
 
+-- Fits the engine of a swap order or, by hand, of an engine unit; an engine
+-- removed before leaves no old one to return.
 local function applySwap(vehicle, workOrder, procedure, ctx)
     local option = M.getKitOption(vehicle, procedure.targetId)
     if option == nil then
@@ -1118,12 +1180,35 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
     if not option.isFitted then
         local hydraulicHp = ADS_Hydraulic.getMachineHorsepower(vehicle)
         vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp > 0 and hydraulicHp or nil
-        for _, part in ipairs(requiredParts) do
-            replaceRequiredPart(vehicle, workOrder, ctx, part, procedure.partType, defectMultiplier)
+        for i, part in ipairs(requiredParts) do
+            -- By hand the old parts take the place of the used up pallet.
+            local returnPosition = position ~= nil and ADS_PlayerWorkshop.isSelfService(ctx)
+                and {position[1] + (i - (#requiredParts + 1) * 0.5) * REPLACED_PART_SPACING,
+                    position[2] + REPLACED_PART_DROP_HEIGHT, position[3]} or nil
+            replaceRequiredPart(vehicle, workOrder, ctx, part, procedure.partType, defectMultiplier, returnPosition)
         end
         setPendingEngine(vehicle, M.getEngineIdentity(option).saveId)
     end
     return true
+end
+
+-- An engine comes in the sold makes only; a used unit keeps the make it had.
+local function isEngineMake(partType)
+    local tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType)
+    return tier ~= nil and tier ~= "USED"
+end
+
+-- The same for every work on the whole engine, in a workshop and by hand.
+local function getEngineRequirements(vehicle, procedure)
+    return {
+        category = ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT,
+        tools = {ADS_Workshop.TOOLS.HEAVY_CRANE, ADS_Workshop.TOOLS.SCANNER},
+        serviceClass = "shop",
+        operation = "replacement",
+        parts = ADS_Maintenance.getProcedurePartRequirement(procedure),
+        trade = ADS_Workshop.TRADES.MECHANICAL,
+        features = {}
+    }
 end
 
 ADS_Maintenance.registerProcedureType(SWAP_ENGINE, {
@@ -1140,30 +1225,189 @@ ADS_Maintenance.registerProcedureType(SWAP_ENGINE, {
         if ADS_PlayerWorkshop.isSelfService(ctx) then
             return false, "engineSwapWorkshopOnly"
         end
-        if not M.isEnabled() or not M.hasEngineOptions(vehicle)
-            or M.getKitOption(vehicle, procedure.targetId) == nil or #M.getSwapPartIds(vehicle) == 0 then
+        if not isKitAvailable(vehicle, procedure.targetId) then
             return false, "engineSwapUnavailable"
         end
-        local tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, procedure.partType)
-        if tier == nil or tier == "USED" then
+        if not isEngineMake(procedure.partType) then
             return false, "invalidPartType"
         end
         local refusal = getVehicleRefusal(vehicle)
         return refusal == nil, refusal
     end,
-    getRequirements = function(vehicle, procedure)
-        return {
-            category = ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT,
-            tools = {ADS_Workshop.TOOLS.HEAVY_CRANE, ADS_Workshop.TOOLS.SCANNER},
-            serviceClass = "shop",
-            operation = "replacement",
-            parts = ADS_Maintenance.getProcedurePartRequirement(procedure),
-            trade = ADS_Workshop.TRADES.MECHANICAL,
-            features = {}
-        }
-    end,
+    getRequirements = getEngineRequirements,
     quote = function(vehicle, procedure, ctx)
         return M.getSwapQuote(vehicle, procedure.targetId, procedure.partType, ctx)
+    end,
+    apply = applySwap,
+    getLogServiceType = function(procedure)
+        return AdvancedDamageSystem.STATUS.REPAIR
+    end
+})
+
+-- ==========================================================
+--                       WORK BY HAND
+-- ==========================================================
+
+local REMOVE_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.REMOVE_ENGINE
+local INSTALL_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.INSTALL_ENGINE
+
+--- The engine of the vehicle as the impact wrench works on it (both sides):
+--- {kitId, name, isInstalled}, isInstalled while any of its parts is on the
+--- vehicle. Nil for a vehicle without a choice of engines.
+function M.getHandEngine(vehicle)
+    if not M.isEnabled() or not M.hasEngineOptions(vehicle) or #M.getSwapPartIds(vehicle) == 0 then
+        return nil
+    end
+    for _, option in ipairs(M.getSwapTargets(vehicle)) do
+        if option.isFitted then
+            local kitId = M.getKitId(option)
+            return {kitId = kitId, name = M.getKitEngineName(vehicle, kitId),
+                isInstalled = #M.getInstalledPartIds(vehicle) > 0}
+        end
+    end
+    return nil
+end
+
+local function hasEngineFluids(vehicle)
+    for _, fluidKey in ipairs(ENGINE_FLUIDS) do
+        local _, capacity, level = ADS_Consumables.getFluidRoomLiters(vehicle, fluidKey)
+        if capacity * level >= FLUID_RESIDUE_LITERS then
+            return true
+        end
+    end
+    return false
+end
+
+-- After the tool and part rules: nobody drains an engine in the field only to
+-- learn that the crane is missing.
+ADS_Workshop.registerRule("engineFluids", {priority = 35, check = function(ctx, vehicle, procedure)
+    if (procedure.type == REMOVE_ENGINE or procedure.type == INSTALL_ENGINE) and hasEngineFluids(vehicle) then
+        return false, "engineFluidsNotDrained"
+    end
+    return true
+end})
+
+--- Time of fitting a unit by hand and the parts the vehicle needs in a larger
+--- size for that engine. The work brings those parts itself, so they are in
+--- the price (list price, in the make of the engine), not in partPrice, which
+--- a part from a box waives.
+local function getInstallQuote(vehicle, kitId, partType, ctx)
+    local option = M.getKitOption(vehicle, kitId)
+    local modelTarget = option ~= nil and ADS_PartsShop.getModelTarget(vehicle) or nil
+    local tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType)
+    if modelTarget == nil or tier == nil then
+        return nil, "engineSwapUnavailable"
+    end
+    local quote = newQuote(0)
+    addEngineLabor(quote, vehicle, M.getSwapPartIds(vehicle, option), partType, ctx,
+        ADS_PlayerWorkshop.getInstallTimeShare())
+    for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
+        local price = ADS_PartsShop.getUnitPrice(modelTarget, part.targetId, tier, part.grade)
+        local work = getRequiredPartQuote(vehicle, part, partType, tier, ctx)
+        if price == nil or work == nil then
+            return nil, "calculationFailed"
+        end
+        addWork(quote, {laborPrice = work.laborPrice, laborHours = work.laborHours, duration = work.duration})
+        quote.price = quote.price + price
+    end
+    return quote
+end
+
+-- A free spot beside the vehicle for a pallet; without one the default place.
+local function getRemovedEnginePosition(vehicle)
+    local spots = ADS_PartsShop.findDeliverySpots({kind = ADS_PartsShop.DELIVERY.VEHICLE}, vehicle,
+        vehicle:getOwnerFarmId(), 1, true)
+    return spots ~= nil and spots[1] or nil
+end
+
+local function applyRemoval(vehicle, workOrder, procedure, ctx)
+    local engine, parts = M.getFittedEngineUnit(vehicle)
+    if engine == nil then
+        return false
+    end
+    ADS_Maintenance.collectResolvedBreakdownIds(vehicle, procedure)
+    -- The pallet first: an engine that cannot be put down stays in the vehicle.
+    if not spawnRemovedEngine(vehicle, engine, parts, getRemovedEnginePosition(vehicle)) then
+        return false
+    end
+    for _, part in ipairs(parts) do
+        ADS_Components.dismantleComponent(vehicle, part.componentId)
+    end
+    drainEngineFluids(vehicle, ctx)
+    return true
+end
+
+ADS_Maintenance.registerProcedureType(REMOVE_ENGINE, {
+    priority = 15,
+    getCategory = function(procedure)
+        return ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT
+    end,
+    validate = function(vehicle, procedure, ctx)
+        if not ADS_PlayerWorkshop.isSelfService(ctx) then
+            return false, "selfServiceOnly"
+        end
+        local engine = M.getHandEngine(vehicle)
+        if engine == nil or engine.kitId ~= procedure.targetId then
+            return false, "engineSwapUnavailable"
+        end
+        if not engine.isInstalled then
+            return false, "engineAlreadyRemoved"
+        end
+        local refusal = getEngineRefusal(vehicle)
+        if refusal ~= nil then
+            return false, refusal
+        end
+        if ADS_Maintenance.isServiceTargetRunning(vehicle) then
+            return false, "engineRunning"
+        end
+        return true
+    end,
+    getRequirements = getEngineRequirements,
+    quote = function(vehicle, procedure, ctx)
+        local quote = newQuote(0)
+        addEngineLabor(quote, vehicle, M.getInstalledPartIds(vehicle), AdvancedDamageSystem.PART_TYPES.OEM, ctx,
+            ADS_PlayerWorkshop.getDismantleTimeShare())
+        return quote
+    end,
+    apply = applyRemoval,
+    getLogServiceType = function(procedure)
+        return AdvancedDamageSystem.STATUS.REPAIR
+    end
+})
+
+ADS_Maintenance.registerProcedureType(INSTALL_ENGINE, {
+    priority = 12,
+    getCategory = function(procedure)
+        return ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT
+    end,
+    normalize = function(procedure)
+        procedure.partType = procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM
+    end,
+    validate = function(vehicle, procedure, ctx)
+        if not ADS_PlayerWorkshop.isSelfService(ctx) then
+            return false, "selfServiceOnly"
+        end
+        if not isKitAvailable(vehicle, procedure.targetId) then
+            return false, "engineSwapUnavailable"
+        end
+        if not isEngineMake(procedure.partType) then
+            return false, "invalidPartType"
+        end
+        if #M.getInstalledPartIds(vehicle) > 0 then
+            return false, "engineStillInstalled"
+        end
+        local refusal = getVehicleRefusal(vehicle)
+        if refusal ~= nil then
+            return false, refusal
+        end
+        if ADS_Maintenance.isServiceTargetRunning(vehicle) then
+            return false, "engineRunning"
+        end
+        return true
+    end,
+    getRequirements = getEngineRequirements,
+    quote = function(vehicle, procedure, ctx)
+        return getInstallQuote(vehicle, procedure.targetId, procedure.partType, ctx)
     end,
     apply = applySwap,
     getLogServiceType = function(procedure)

@@ -77,7 +77,7 @@ ADS_SparePartsBox = {
     getState = function(object) return units[object] end,
     isReserved = function() return false end
 }
-ADS_Workshop = {changeFarmBalance = function(_, amount)
+ADS_Workshop = {registerRule = function() end, changeFarmBalance = function(_, amount)
     charges[#charges + 1] = amount
     return true
 end}

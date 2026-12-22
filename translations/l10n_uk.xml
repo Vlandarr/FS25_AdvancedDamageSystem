@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Замінює двигун повністю.&#10;Постачається без моторної оливи та охолоджувальної рідини."/>
         <text name="ads_ws_engine_swap_required_parts" text="Цьому двигуну також потрібні: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="заміна двигуна"/>
+        <text name="ads_ws_progress_action_remove_engine" text="зняття двигуна"/>
+        <text name="ads_ws_progress_action_install_engine" text="встановлення двигуна"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Цей двигун не можна встановити на техніку."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Замінити двигун може лише дилер або власна майстерня."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Під час ремонту своїми руками спочатку зніміть двигун гайковертом, а потім встановіть інший."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Інший двигун можна встановити лише на власну техніку."/>
         <text name="ads_ws_error_engineSwapPending" text="Новий двигун встановлюється. Зачекайте трохи."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Технікою керує помічник. Спершу зупиніть його."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Від'єднайте приєднане обладнання перед заміною двигуна."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Спочатку злийте моторну оливу та охолоджувальну рідину."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="Двигун уже знято."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Спочатку зніміть встановлений двигун."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Поруч немає палети з двигуном для цієї машини."/>
         <text name="ads_ws_error_invalidPartType" text="Обраний клас запчастини недоступний для цієї роботи."/>
         <text name="ads_spare_parts_sample" text="Зразок"/>
         <text name="ads_parts_button" text="Запчастини"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Нова"/>
         <text name="ads_wrench_part_used" text="Б/В"/>
         <text name="ads_wrench_choose_part" text="Доступно деталей: %d"/>
+        <text name="ads_wrench_remove_engine" text="Зняти двигун"/>
+        <text name="ads_wrench_install_engine" text="Встановити двигун"/>
+        <text name="ads_wrench_choose_engine" text="Доступно двигунів: %d"/>
         <text name="ads_engine_start_missing_component" text="Запуск двигуна заблоковано: відсутній %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="демонтаж компонента"/>
         <text name="ads_ws_progress_action_install_component" text="монтаж компонента"/>

@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Vymění celý motor.&#10;Dodává se bez motorového oleje a chladicí kapaliny."/>
         <text name="ads_ws_engine_swap_required_parts" text="Tento motor dále potřebuje: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="výměna motoru"/>
+        <text name="ads_ws_progress_action_remove_engine" text="demontáž motoru"/>
+        <text name="ads_ws_progress_action_install_engine" text="montáž motoru"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Tento motor nelze do vozidla namontovat."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Motor může vyměnit jen prodejce nebo vlastní dílna."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Při svépomocné údržbě motor nejprve demontujte rázovým utahovákem a poté namontujte jiný."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Jiný motor může dostat jen vozidlo, které vlastníš."/>
         <text name="ads_ws_error_engineSwapPending" text="Nový motor se právě montuje. Chvíli počkej."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Vozidlo řídí pomocník. Nejdřív ho zastav."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Před výměnou motoru odpoj připojené stroje."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Nejprve vypusťte motorový olej a chladicí kapalinu."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="Motor je již demontován."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Nejprve demontujte namontovaný motor."/>
+        <text name="ads_ws_error_enginePalletRequired" text="V blízkosti není paleta s motorem pro toto vozidlo."/>
         <text name="ads_ws_error_invalidPartType" text="Zvolená třída dílu není pro tuto práci k dispozici."/>
         <text name="ads_spare_parts_sample" text="Ukázka"/>
         <text name="ads_parts_button" text="Díly"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Nový"/>
         <text name="ads_wrench_part_used" text="Použitý"/>
         <text name="ads_wrench_choose_part" text="Dostupné díly: %d"/>
+        <text name="ads_wrench_remove_engine" text="Demontovat motor"/>
+        <text name="ads_wrench_install_engine" text="Namontovat motor"/>
+        <text name="ads_wrench_choose_engine" text="Dostupné motory: %d"/>
         <text name="ads_engine_start_missing_component" text="Start motoru zablokován: chybí %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="demontáž komponenty"/>
         <text name="ads_ws_progress_action_install_component" text="montáž komponenty"/>

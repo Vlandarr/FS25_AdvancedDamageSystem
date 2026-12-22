@@ -284,6 +284,8 @@ function M.migratePartDiscoveries(vehicle)
         local entry = log[index]
         if entry.isCompleted ~= false then
             local kind = entry.procedureType
+            local changedIds = ADS_Maintenance.getFittedComponentIds(kind, entry.targetId)
+                or ADS_Maintenance.getDismantledComponentIds(kind, entry.targetId)
             if kind == types.INSPECTION and entry.inspectionLevel == ADS_Maintenance.INSPECTION_LEVELS.COMPONENTS then
                 local snapshot = ADS_Maintenance.getInspectionSnapshotFromLogEntry(vehicle, entry)
                 if snapshot ~= nil and snapshot.scope == nil then
@@ -296,9 +298,8 @@ function M.migratePartDiscoveries(vehicle)
                     end
                     ADS_Components.revealPartDefects(vehicle, scope)
                 end
-            elseif kind == types.REPLACE_COMPONENT or kind == types.DISMANTLE_COMPONENT
-                or kind == types.INSTALL_COMPONENT then
-                if entry.targetId ~= nil then pending[entry.targetId] = nil end
+            elseif changedIds ~= nil then
+                for _, componentId in ipairs(changedIds) do pending[componentId] = nil end
             elseif kind == types.ADDITIONAL_WORK then
                 local work = ADS_Maintenance.getAdditionalWorkDefinition(entry.targetId)
                 if work ~= nil and work.replacesComponent ~= nil then
@@ -471,7 +472,8 @@ local function recordInstalledParts(ctx, vehicle, procedure, componentIds)
     local partType = procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM
     local tierCoverage = getPartTierCoverage(partType)
     -- A part the player fitted by hand never starts coverage.
-    local covered = procedure.type ~= ADS_Maintenance.PROCEDURE_TYPES.INSTALL_COMPONENT
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    local covered = procedure.type ~= types.INSTALL_COMPONENT and procedure.type ~= types.INSTALL_ENGINE
         and ADS_Workshop.hasFeature(ctx, M.FEATURE) and tierCoverage > 0
 
     updateRecord(vehicle, function(data)

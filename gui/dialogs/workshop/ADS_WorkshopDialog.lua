@@ -409,9 +409,11 @@ local function getWorkSourceLabel(procedureType)
     elseif procedureType == procedureTypes.REPLACE_COMPONENT
         or procedureType == procedureTypes.SWAP_ENGINE then
         return getLocalizedText("ads_ws_work_component_replaced", "Replaced")
-    elseif procedureType == procedureTypes.DISMANTLE_COMPONENT then
+    elseif procedureType == procedureTypes.DISMANTLE_COMPONENT
+        or procedureType == procedureTypes.REMOVE_ENGINE then
         return getLocalizedText("ads_ws_work_component_dismantled", "Dismantled")
-    elseif procedureType == procedureTypes.INSTALL_COMPONENT then
+    elseif procedureType == procedureTypes.INSTALL_COMPONENT
+        or procedureType == procedureTypes.INSTALL_ENGINE then
         return getLocalizedText("ads_ws_work_component_installed", "Installed")
     elseif procedureType == procedureTypes.QUICK_FIX_COMPONENT then
         return getLocalizedText("ads_ws_work_component_quick_fixed", "Quick fixed")
@@ -1901,6 +1903,14 @@ local function getProcedureStatusPresentation(procedureType)
                 key = "ads_ws_progress_action_swap_engine",
                 fallback = "engine swap"
             },
+            [procedureTypes.REMOVE_ENGINE] = {
+                key = "ads_ws_progress_action_remove_engine",
+                fallback = "engine removal"
+            },
+            [procedureTypes.INSTALL_ENGINE] = {
+                key = "ads_ws_progress_action_install_engine",
+                fallback = "engine installation"
+            },
             [procedureTypes.DISMANTLE_COMPONENT] = {
                 key = "ads_ws_progress_action_dismantle_component",
                 fallback = "component dismantling"
@@ -1966,7 +1976,9 @@ local function getProcedureTargetName(procedure, vehicle)
     if additionalWork ~= nil then
         return getLocalizedText(additionalWork.nameKey, additionalWork.name)
     end
-    if procedure.type == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    if procedure.type == types.SWAP_ENGINE or procedure.type == types.REMOVE_ENGINE
+        or procedure.type == types.INSTALL_ENGINE then
         return ADS_EngineSwap.getKitEngineName(vehicle, procedure.targetId)
     end
     return tostring(procedure.targetId)
@@ -1995,20 +2007,25 @@ do
     -- A new engine comes empty: these items join the order together with a swap.
     local ENGINE_SWAP_FLUID_ITEMS = {"consumable_motorOil_replace", "consumable_coolant_replace"}
 
+    --- Names of the parts the vehicle also needs for the engine of a kit id, as
+    --- a sentence; nil when it needs none. The impact wrench wheel shows it too.
+    function ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle, kitId)
+        local option = ADS_EngineSwap.getKitOption(vehicle, kitId)
+        local names = {}
+        for _, part in ipairs(option ~= nil and ADS_EngineSwap.getRequiredParts(vehicle, option) or {}) do
+            names[#names + 1] = getProcedureTargetName(part, vehicle)
+        end
+        return #names > 0 and string.format(getLocalizedText("ads_ws_engine_swap_required_parts",
+            "This engine also needs: %s"), table.concat(names, ", ")) or nil
+    end
+
     local function getEngineSwapDescription(vehicle, option)
         local lines = {
             ADS_EngineSwap.formatEngine(option.name, option.hp, option.labelHp),
             getLocalizedText("ads_ws_engine_swap_description",
                 "Replaces the complete engine.\nComes without engine oil and coolant.")
         }
-        local names = {}
-        for _, part in ipairs(ADS_EngineSwap.getRequiredParts(vehicle, option)) do
-            names[#names + 1] = getProcedureTargetName(part, vehicle)
-        end
-        if #names > 0 then
-            lines[#lines + 1] = string.format(getLocalizedText("ads_ws_engine_swap_required_parts",
-                "This engine also needs: %s"), table.concat(names, ", "))
-        end
+        lines[#lines + 1] = ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle, ADS_EngineSwap.getKitId(option))
         return table.concat(lines, "\n")
     end
 

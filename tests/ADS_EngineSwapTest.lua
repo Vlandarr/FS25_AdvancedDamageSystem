@@ -128,6 +128,7 @@ local function makeVehicle(uniqueId, options)
 end
 
 ADS_Maintenance = {PROCEDURE_TYPES = {}, registerProcedureType = function() end}
+ADS_Workshop = {registerRule = function() end}
 dofile("scripts/core/ADS_EngineSwap.lua")
 local M = ADS_EngineSwap
 

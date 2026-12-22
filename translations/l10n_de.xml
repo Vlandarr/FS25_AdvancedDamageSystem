@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Ersetzt den kompletten Motor.&#10;Kommt ohne Motoröl und Kühlmittel."/>
         <text name="ads_ws_engine_swap_required_parts" text="Dieser Motor braucht außerdem: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="Motortausch"/>
+        <text name="ads_ws_progress_action_remove_engine" text="Motor-Ausbau"/>
+        <text name="ads_ws_progress_action_install_engine" text="Motor-Einbau"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Dieser Motor passt nicht in das Fahrzeug."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Nur der Händler oder die eigene Werkstatt kann einen Motor tauschen."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Bei der Selbstwartung den Motor zuerst mit dem Schlagschrauber ausbauen und dann einen anderen einbauen."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Nur ein eigenes Fahrzeug kann einen anderen Motor bekommen."/>
         <text name="ads_ws_error_engineSwapPending" text="Der neue Motor wird gerade eingebaut. Einen Moment warten."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Ein Helfer fährt das Fahrzeug. Zuerst den Helfer anhalten."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Vor dem Motortausch die angehängten Geräte abkuppeln."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Zuerst Motoröl und Kühlmittel ablassen."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="Der Motor ist bereits ausgebaut."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Zuerst den eingebauten Motor ausbauen."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Keine Motorpalette für dieses Fahrzeug in der Nähe."/>
         <text name="ads_ws_error_invalidPartType" text="Die gewählte Teileklasse ist für diese Arbeit nicht verfügbar."/>
         <text name="ads_spare_parts_sample" text="Ausstellungsmuster"/>
         <text name="ads_parts_button" text="Ersatzteile"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Neu"/>
         <text name="ads_wrench_part_used" text="Gebraucht"/>
         <text name="ads_wrench_choose_part" text="%d Teile verfügbar"/>
+        <text name="ads_wrench_remove_engine" text="Motor ausbauen"/>
+        <text name="ads_wrench_install_engine" text="Motor einbauen"/>
+        <text name="ads_wrench_choose_engine" text="%d Motoren verfügbar"/>
         <text name="ads_engine_start_missing_component" text="Motorstart blockiert: %s fehlt."/>
         <text name="ads_ws_progress_action_dismantle_component" text="Bauteil-Demontage"/>
         <text name="ads_ws_progress_action_install_component" text="Bauteil-Einbau"/>

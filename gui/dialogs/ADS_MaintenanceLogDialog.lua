@@ -45,6 +45,8 @@ local PROCEDURE_NAME_KEYS = {
     quickFixComponent = "ads_ws_detail_quick_fix",
     replaceComponent = "ads_ws_detail_replace",
     swapEngine = "ads_ws_detail_replace",
+    removeEngine = "ads_wrench_remove_engine",
+    installEngine = "ads_wrench_install_engine",
     dismantleComponent = "ads_wrench_dismantle",
     installComponent = "ads_wrench_install_part",
     topUpFluid = "ads_ws_detail_top_up",
@@ -204,6 +206,8 @@ local function ensureLogCategories()
             procedureTypes = {
                 procedureTypes.REPLACE_COMPONENT,
                 procedureTypes.SWAP_ENGINE,
+                procedureTypes.REMOVE_ENGINE,
+                procedureTypes.INSTALL_ENGINE,
                 procedureTypes.DISMANTLE_COMPONENT,
                 procedureTypes.INSTALL_COMPONENT,
                 procedureTypes.REPAIR_COMPONENT,
@@ -568,9 +572,13 @@ local function buildWorkRow(vehicle, entry)
             noExpand = true
         }
     end
-    if entry.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    if entry.procedureType == types.SWAP_ENGINE or entry.procedureType == types.REMOVE_ENGINE
+        or entry.procedureType == types.INSTALL_ENGINE then
         return {
-            name = ADS_EngineSwap.getKitName(vehicle, entry.targetId),
+            name = entry.procedureType == types.SWAP_ENGINE and ADS_EngineSwap.getKitName(vehicle, entry.targetId)
+                or string.format(getText("ads_engine_swap_unit", "Engine: %s"),
+                    ADS_EngineSwap.getKitEngineName(vehicle, entry.targetId)),
             icon = WORKSHOP_ICON_DIRECTORY .. "workshop_performance_engine_power.dds",
             workType = workTypeText,
             tierBadge = ADS_Utils.getTierBadge("component", entry.optionTwo, entry.targetId),

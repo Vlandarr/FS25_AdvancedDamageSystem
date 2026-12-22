@@ -1,6 +1,7 @@
 -- Engine swap work order: quote, refusals, exchange of the engine parts, the
 -- engine unit from storage, the old engine, warranty and the pending reload,
--- on the real maintenance, component, workshop and parts box modules.
+-- and the same work by hand (remove and fit an engine, the wrench wheel), on
+-- the real maintenance, component, workshop and parts box modules.
 -- Run with: python tests/run_tests.py ADS_EngineSwapWorkOrderTest.lua
 
 local function equal(actual, expected, message)
@@ -470,6 +471,8 @@ equal(ADS_SparePartsBox.isCompatible(unitBox("other", "78", 150, {}), vehicle, "
 
 -- Swapping back to a used engine from storage: the turbocharger goes with
 -- the old engine, the part the unit lacks is missing.
+local original = {usesPhysicalParts = P.usesPhysicalParts, canBuyMissingParts = P.canBuyMissingParts,
+    needsPhysicalParts = ADS_OwnWorkshop.needsPhysicalParts, sellRemovedPart = ADS_OwnWorkshop.sellRemovedPartServer}
 P.usesPhysicalParts = function(ctx) return ctx.type == TYPES.OWN end
 P.canBuyMissingParts = function() return false end
 ADS_OwnWorkshop.needsPhysicalParts = P.usesPhysicalParts
@@ -528,3 +531,334 @@ equal(#sold.engineParts, #ENGINE_IDS, "the whole engine is sold")
 near(sold.state.resource, 0.4, "at its mean condition")
 equal(#spawned, 0, "and not returned")
 print("ADS_EngineSwapWorkOrder: own workshop and units passed")
+
+-- ==========================================================
+--                        WORK BY HAND
+-- ==========================================================
+
+P.usesPhysicalParts, P.canBuyMissingParts = original.usesPhysicalParts, original.canBuyMissingParts
+ADS_OwnWorkshop.needsPhysicalParts, ADS_OwnWorkshop.sellRemovedPartServer = original.needsPhysicalParts, original.sellRemovedPart
+
+function worldToLocal(node, x, y, z) return x - node.x, y - node.y, z - node.z end
+local hasTools = false
+W.getMissingToolsReason = function() return not hasTools and "workshopToolMissing" or nil end
+local spots = {{7, 0, 8}}
+ADS_PartsShop.findDeliverySpots = function(target, _, farmId, spotCount)
+    equal(target.kind, ADS_PartsShop.DELIVERY.VEHICLE, "a spot beside the vehicle")
+    equal(farmId .. "," .. spotCount, "1,1", "for one pallet of the farm")
+    return spots
+end
+local worker = {userId = 1, isDeleted = false, getPosition = function() return 1, 0, 1 end,
+    getIsInVehicle = function() return false end}
+g_localPlayer = worker
+g_currentMission.getFarmId = function() return 1 end
+P.requestSession = noop
+
+local byHand = newVehicle(2)
+local handSpec = byHand.spec_AdvancedDamageSystem
+handSpec.workshopType = TYPES.PLAYER
+byHand.size = {width = 3, length = 6, widthOffset = 0, lengthOffset = 0}
+local function removal(saveId) return {type = types.REMOVE_ENGINE, targetId = "engineSwap:" .. (saveId or "2")} end
+local function fitting(saveId, box, partType)
+    return {type = types.INSTALL_ENGINE, targetId = "engineSwap:" .. saveId, partType = partType or PART_TYPES.OEM,
+        partBox = box, partBoxId = box ~= nil and box.uniqueId or nil}
+end
+local function handRefused(descriptor, reason, message, workshopType)
+    local result = quote(byHand, descriptor, workshopType or TYPES.PLAYER)
+    equal(result.allowed, false, message)
+    equal(result.reason, reason, message)
+end
+
+local engine = E.getHandEngine(byHand)
+equal(engine.kitId, "engineSwap:2", "the wheel works on the fitted engine")
+equal(engine.name, "Farmall 100 C, 100 hp", "and names it")
+equal(engine.isInstalled, true, "it is in the vehicle")
+E.isEnabled = function() return false end
+equal(E.getHandEngine(byHand), nil, "no engine work when swaps are off")
+E.isEnabled = function() return true end
+
+handRefused(removal(), "workshopToolMissing", "no crane, before anyone drains the engine")
+hasTools = true
+handRefused(removal(), "engineFluidsNotDrained", "oil and coolant are drained first")
+byHand.fluids = {motorOil = 0.004, coolant = 0}
+handRefused(removal("3"), "engineSwapUnavailable", "another engine is not in there")
+handRefused(removal(), "selfServiceOnly", "not in a workshop", TYPES.DEALER)
+handRefused(fitting("3"), "selfServiceOnly", "nor its counterpart", TYPES.DEALER)
+handRefused(fitting("3"), "engineStillInstalled", "one engine at a time")
+leased = true
+handRefused(removal(), "engineSwapNotOwned", "a leased vehicle keeps its engine")
+leased = false
+local isRunning = M.isServiceTargetRunning
+M.isServiceTargetRunning = function() return true end
+handRefused(removal(), "engineRunning", "the engine is off")
+M.isServiceTargetRunning = isRunning
+
+ADS_UsedVehicles = {isVehicleForSale = function() return true end}
+handRefused(removal(), "vehicleForSale", "a listed vehicle keeps its engine")
+handRefused(fitting("3"), "vehicleForSale", "and gets no other")
+handRefused(swap("3"), "vehicleForSale", "not at the dealer either", TYPES.DEALER)
+ADS_UsedVehicles = nil
+
+local installedIds = E.getInstalledPartIds(byHand)
+equal(#installedIds, #ENGINE_IDS, "every engine part is on the vehicle")
+local fullHours = 0
+for _, id in ipairs(ENGINE_IDS) do
+    fullHours = fullHours + quote(byHand, {type = types.REPLACE_COMPONENT, targetId = id, partType = PART_TYPES.OEM}).laborHours
+end
+offer = quote(byHand, removal(), TYPES.PLAYER)
+equal(offer.allowed, true, "the engine can be removed: " .. tostring(offer.reason))
+equal(offer.price, 0, "which costs nothing")
+near(offer.laborHours, fullHours * P.getDismantleTimeShare(), "and takes the share of the swap's hours")
+
+-- The pallet of the old engine comes first: without one nothing is removed.
+local spawnEngineBox = ADS_SparePartsBox.spawnEngineBox
+ADS_SparePartsBox.spawnEngineBox = function() return false, "no room" end
+local removeHandler = M.getProcedureTypeHandler(types.REMOVE_ENGINE)
+local player = W.getContext(TYPES.PLAYER, byHand, {noCache = true})
+equal(removeHandler.apply(byHand, {id = 1}, removal(), player, byHand), false, "no pallet, no removal")
+equal(#E.getInstalledPartIds(byHand), #ENGINE_IDS, "and the engine stays")
+ADS_SparePartsBox.spawnEngineBox = spawnEngineBox
+
+handSpec.activeBreakdowns = {
+    INJECTOR_SET_FAILURE = {componentId = "injectorSet", stage = 1, breakdownProgress = 0.3},
+    RADIATOR_FAILURE = {componentId = "radiator", stage = 1}
+}
+handSpec.components.injectorSet.resource = 0.8
+spawned = {}
+runOrder(byHand, TYPES.PLAYER, {removal()})
+equal(#spawned, 1, "the engine stands beside the vehicle")
+equal(spawned[1].engine.saveId, "2", "as the engine it was")
+equal(spawned[1].options.isUsed, true, "used")
+equal(table.concat(spawned[1].options.position, ","), "7,0,8", "on the free spot")
+equal(#spawned[1].parts, #ENGINE_IDS, "with every part")
+local removedInjectors
+for _, part in ipairs(spawned[1].parts) do
+    if part.componentId == "injectorSet" then removedInjectors = part end
+end
+near(removedInjectors.resource, 0.8, "in its own condition")
+equal(removedInjectors.breakdowns ~= "", true, "and with its fault")
+for _, id in ipairs(ENGINE_IDS) do
+    equal(C.isComponentInstalled(byHand, id), false, id .. " is off the vehicle")
+end
+equal(C.isComponentInstalled(byHand, "radiator"), true, "the radiator is not")
+equal(C.isComponentInstalled(byHand, "alternator"), true, "nor the alternator")
+equal(C.hasDismantledComponent(byHand), true, "so the vehicle does not start")
+equal(handSpec.activeBreakdowns.INJECTOR_SET_FAILURE, nil, "the fault left with the engine")
+equal(handSpec.activeBreakdowns.RADIATOR_FAILURE ~= nil, true, "other faults stay")
+equal(byHand.fluids.motorOil, 0, "the rest of the oil is gone")
+equal(handSpec.pendingEngine, nil, "nothing to reload yet")
+entry = handSpec.maintenanceLog[#handSpec.maintenanceLog]
+equal(entry.procedureType, types.REMOVE_ENGINE, "the removal is logged")
+equal(entry.targetId, "engineSwap:2", "with its engine")
+equal(E.getHandEngine(byHand).isInstalled, false, "the wheel offers to fit an engine")
+handRefused(removal(), "engineAlreadyRemoved", "it is removed once")
+spots, spawned = nil, {}
+local crowded = newVehicle(2)
+equal(removeHandler.apply(crowded, {id = 1}, removal(), player, crowded), true, "no free spot nearby")
+equal(spawned[1].options.position, nil, "falls back to the place beside the vehicle")
+print("ADS_EngineSwapWorkOrder: removal by hand passed")
+
+-- Fitting: only the parts that a larger engine needs are paid.
+ADS_Canisters = {getGradedPartPrice = function(...) return M.getGradedConsumablePrice(...) end}
+local small, big, foreign = unitBox("small", "3", 120, {}), unitBox("big", "4", 160, {}), unitBox("foreign", "78", 150, {})
+g_currentMission.vehicleSystem.vehicles = {byHand, small, big, foreign}
+offer = quote(byHand, fitting("3", small), TYPES.PLAYER)
+equal(offer.allowed, true, "the engine fits: " .. tostring(offer.reason))
+equal(offer.price, 0, "an engine from a pallet costs nothing")
+local fittingHours = 0
+for _, id in ipairs(E.getSwapPartIds(byHand, E.getKitOption(byHand, "engineSwap:3"))) do
+    fittingHours = fittingHours + quote(byHand, {type = types.REPLACE_COMPONENT, targetId = id, partType = PART_TYPES.OEM}).laborHours
+end
+near(offer.laborHours, fittingHours * P.getInstallTimeShare(), "and takes the rest of the swap's hours")
+offer = quote(byHand, fitting("4", big), TYPES.PLAYER)
+local model = ADS_PartsShop.getModelTarget(byHand)
+local batteryPrice = ADS_PartsShop.getUnitPrice(model, "battery", "OEM", "M")
+local pumpPrice = ADS_PartsShop.getUnitPrice(model, "mainHydraulicPump", "OEM")
+equal(batteryPrice > ADS_PartsShop.getUnitPrice(model, "battery", "OEM", "S"), true, "the larger battery costs more")
+near(offer.price, batteryPrice + pumpPrice, "the larger engine brings a battery and a pump")
+equal(offer.laborHours > fittingHours * P.getInstallTimeShare(), true, "which take time as well")
+byHand.fluids.coolant = 1
+handRefused(fitting("3", small), "engineFluidsNotDrained", "nobody fills an empty engine bay")
+byHand.fluids.coolant = 0
+byHand.getIsAIActive = function() return true end
+handRefused(fitting("3", small), "engineSwapHelperActive", "the vehicle must be able to reload")
+byHand.getIsAIActive = nil
+handRefused(fitting("3", small, PART_TYPES.USED), "invalidPartType", "used is no make")
+
+local candidates = P.getInstallCandidates(byHand, ADS_SparePartsBox.ENGINE_ID, nil, worker)
+equal(#candidates, 2, "both engines are offered, the foreign one is not")
+equal(candidates[1].targetId .. "," .. candidates[2].targetId ~= "engineSwap:3,engineSwap:3", true, "each as its engine")
+equal(#P.getInstallCandidates(byHand, "injectorSet", nil, worker), 0, "an engine is no spare injector set")
+
+local paid = 0
+W.changeFarmBalance = function(_, amount) paid = paid + amount; return true end
+local returned = {}
+ADS_SparePartsBox.spawnBox = function(_, id, tier, options)
+    returned[#returned + 1] = {id = id, tier = tier, options = options}
+    return true
+end
+ADS_ConsumablePack = {isPack = function() return false end, spawnRemovedPartServer = function(_, id, state, position)
+    returned[#returned + 1] = {id = id, state = state, options = {position = position}}
+end}
+ADS_Consumables.extractPartState = function(owner, key) return {quality = owner.consumables[key].quality} end
+local _, unfinished = M.submitWorkOrder(byHand, TYPES.PLAYER, {fitting("4", big)})
+near(paid, -(batteryPrice + pumpPrice), "the parts are paid at the start")
+equal(ADS_SparePartsBox.getReservation(big), byHand.uniqueId, "and the pallet is reserved")
+equal(M.cancelWorkOrder(byHand), true, "until the player gives up: " .. unfinished.status)
+equal(paid, 0, "which returns the money")
+equal(ADS_SparePartsBox.getReservation(big), nil, "and frees the pallet")
+equal(E.getHandEngine(byHand).isInstalled, false, "nothing was fitted")
+
+spawned = {}
+runOrder(byHand, TYPES.PLAYER, {fitting("4", big)})
+equal(big.isDeleted, true, "the pallet is used up")
+equal(small.isDeleted, nil, "the other one stays")
+for _, id in ipairs(E.getSwapPartIds(byHand, E.getKitOption(byHand, "engineSwap:4"))) do
+    equal(C.isComponentInstalled(byHand, id), true, id .. " is on the vehicle")
+    equal(handSpec.components[id].resource, 1, id .. " is new")
+end
+equal(#spawned, 0, "there is no old engine left to return")
+equal(handSpec.pendingEngine, "4", "the vehicle reloads with its engine")
+equal(byHand.consumables.battery.isNew, true, "the battery is new")
+equal(handSpec.components.mainHydraulicPump.resource, 1, "so is the pump")
+equal(#returned, 2, "the parts they replace come back")
+equal(returned[1].id .. "," .. returned[2].id, "battery,mainHydraulicPump", "both of them")
+near(returned[2].options.partState.resource, 0.4, "in their condition")
+equal(table.concat(returned[1].options.position, ","), "3.7,1.15,2", "where the pallet was")
+equal(table.concat(returned[2].options.position, ","), "4.3,1.15,2", "side by side")
+near(paid, -(batteryPrice + pumpPrice), "the two new parts are paid once")
+entry = handSpec.maintenanceLog[#handSpec.maintenanceLog]
+equal(entry.procedureType, types.INSTALL_ENGINE, "the work is logged")
+equal(entry.targetId, "engineSwap:4", "with its engine")
+near(entry.price, batteryPrice + pumpPrice, "and its price")
+equal(#handSpec.maintenanceLog, 4, "next to the removal and the two parts")
+equal(ADS_Warranty.getActiveCoverage(byHand, "cylinderHeadValveTrain"), nil, "own work has no dealer warranty")
+handRefused(removal("4"), "engineSwapUnavailable", "the new engine is not known before the reload")
+handSpec.pendingEngine = nil
+
+-- The old engine goes back in as it came out, and needs no reload.
+local undecided = newVehicle(2)
+undecided.size, undecided.fluids = byHand.size, {motorOil = 0, coolant = 0}
+undecided.spec_AdvancedDamageSystem.workshopType = TYPES.PLAYER
+undecided.spec_AdvancedDamageSystem.components.injectorSet.resource = 0.8
+spawned, returned, paid = {}, {}, 0
+runOrder(undecided, TYPES.PLAYER, {removal()})
+local old = unitBox("old", spawned[1].engine.saveId, 100, {isUsed = true})
+old[SPEC].state.engineParts = spawned[1].parts
+g_currentMission.vehicleSystem.vehicles = {undecided, old}
+runOrder(undecided, TYPES.PLAYER, {fitting("2", old)})
+near(undecided.spec_AdvancedDamageSystem.components.injectorSet.resource, 0.8, "every part has its old condition")
+equal(#E.getInstalledPartIds(undecided), #ENGINE_IDS, "and is back")
+equal(undecided.spec_AdvancedDamageSystem.pendingEngine, nil, "without a reload")
+equal(#returned + paid, 0, "and without other parts")
+equal(old.isDeleted, true, "the pallet is gone")
+
+-- A workshop fits an engine into the vehicle all the same.
+runOrder(undecided, TYPES.PLAYER, {removal()})
+spawned = {}
+undecided.fluids = {motorOil = 0, coolant = 0}
+P.returnsRemovedParts = function() return true end
+runOrder(undecided, TYPES.DEALER, {swap("3")})
+equal(#E.getInstalledPartIds(undecided) >= #ENGINE_IDS, true, "the dealer fits the new engine")
+equal(#spawned, 0, "and finds no old one")
+equal(undecided.spec_AdvancedDamageSystem.pendingEngine, "3", "the vehicle reloads with it")
+print("ADS_EngineSwapWorkOrder: fitting by hand passed")
+
+-- ==========================================================
+--                  ENGINE ON THE WRENCH WHEEL
+-- ==========================================================
+
+g_currentModDirectory = ""
+g_screenAspectRatio = 16 / 9
+HandToolHands = {onDraw = noop}
+g_i18n.formatMoney = function(_, amount) return "$" .. amount end
+AdvancedDamageSystem.STATES.UNKNOWN = "unknown"
+ADS_WorkshopDialog = {
+    getComponentStatusView = function(_, _, id) return {text = "status " .. id, statusId = "ok"} end,
+    getEngineRequiredPartsText = function(_, kitId) return kitId == "engineSwap:4" and "needs more" or nil end
+}
+dofile("gui/hud/ADS_ServicePointHud.lua")
+local wheel
+for index = 1, 60 do
+    local name, value = debug.getupvalue(ADS_ServicePointHud.update, index)
+    if name == "wrench" then wheel = value end
+end
+equal(wheel ~= nil, true, "the wrench wheel is there")
+
+local machine = newVehicle(2)
+machine.size, machine.fluids = byHand.size, {motorOil = 0, coolant = 0}
+machine.spec_AdvancedDamageSystem.workshopType = TYPES.PLAYER
+local block = {sections = {}, components = {{id = "injectorSet"}, {id = "cylinderPistonCranktrain"}}}
+local function sections(point)
+    return wheel.addEngineSection(machine, {}, point, #point.components)
+end
+wheel.repair = false
+equal(sections(block), 2, "an inspection has no engine sector")
+wheel.repair = true
+equal(sections({sections = {}, components = {{id = "radiator"}}}), 1, "nor has another zone")
+equal(sections(block), 3, "a repair has one beside the parts")
+local sector = block.sections[3]
+equal(sector.componentId, ADS_SparePartsBox.ENGINE_ID, "for the whole engine")
+equal(sector.text, "Farmall 100 C, 100 hp", "which it names")
+equal(wheel.getRootOptions(sector)[1].type, "REMOVE_ENGINE", "to take it out")
+equal(P.getHandWorkSectionId(removal()), sector.componentId, "the running work belongs to it")
+equal(P.getHandWorkSectionId(fitting("3")), sector.componentId, "both ways")
+equal(P.getHandWorkSectionId({type = types.DISMANTLE_COMPONENT, targetId = "radiator"}), "radiator", "a part to its own")
+equal(P.isMiniGameProcedure(removal()) and P.isMiniGameProcedure(fitting("3")), true, "with bolts to turn")
+equal(P.getMiniGameBoltCount(removal()), 12, "all twelve of them")
+g_currentMission.vehicleSystem.vehicles = {machine}
+local work = P.getHandWorkOption(machine, sector.componentId, types.REMOVE_ENGINE, {})
+equal(work.allowed, true, "the wheel offers the removal: " .. tostring(work.reason))
+equal(work.descriptor.targetId, "engineSwap:2", "of the fitted engine")
+
+runOrder(machine, TYPES.PLAYER, {work.descriptor})
+equal(sections(block), 3, "the sector stays")
+equal(block.sections[3], sector, "as the same one")
+equal(sector.installed, false, "without an engine")
+equal(sector.text, "status cylinderPistonCranktrain", "it reads as dismantled")
+local root = wheel.getRootOptions(sector)
+equal(root[1].type .. "," .. #root, "INSTALL_ENGINE,2", "and offers to fit one, but sells none")
+work = P.getHandWorkOption(machine, sector.componentId, types.INSTALL_ENGINE, {})
+equal(work.allowed, false, "without a pallet there is nothing to fit")
+equal(work.reason, W.formatReason("enginePalletRequired"), "and the wheel says so")
+
+-- Two pallets: each with its own name, power, price and refusal.
+local first, second = unitBox("first", "3", 120, {}), unitBox("second", "4", 160, {})
+g_currentMission.vehicleSystem.vehicles = {machine, first, second}
+local function openInstall()
+    local state = P.getHandWorkOption(machine, sector.componentId, types.INSTALL_ENGINE, {})
+    return state, wheel.getInstallOptions(machine, sector, state, nil)
+end
+local state, options = openInstall()
+equal(state.allowed, true, "the engines can be fitted: " .. tostring(state.reason))
+local byTarget = {}
+for _, installOption in ipairs(options) do
+    if installOption.installOption then byTarget[installOption.targetId] = installOption end
+end
+local plain, needy = byTarget["engineSwap:3"], byTarget["engineSwap:4"]
+equal(plain.text, "Farmall 120 C, 120 hp", "the smaller one by name")
+equal(plain.sectorText, "120 hp", "and by power")
+equal(plain.price, 0, "it costs nothing")
+equal(plain.requiredText, nil, "and needs nothing else")
+near(needy.price, batteryPrice + pumpPrice, "the larger one costs its parts")
+equal(needy.requiredText, "needs more", "and says which")
+equal(needy.reason, nil, "it can be paid")
+equal(needy.realSeconds > plain.realSeconds, true, "and takes longer")
+equal(wheel.getWorkText("Fit", needy):find("$" .. (batteryPrice + pumpPrice), 1, true) ~= nil, true, "the card shows the price")
+farm.getBalance = function() return 10 end
+state, options = openInstall()
+equal(state.allowed, true, "a farm without money can still fit the smaller one")
+for _, installOption in ipairs(options) do
+    if installOption.installOption then
+        equal(installOption.reason ~= nil, installOption.targetId == "engineSwap:4", "only the larger is refused")
+        equal(wheel.getBoxWork(machine, sector, installOption).allowed, installOption.targetId == "engineSwap:3",
+            "as the click finds it")
+    end
+end
+work = wheel.getBoxWork(machine, sector, plain)
+equal(work.descriptor.partBoxId, "first", "the click fits the chosen pallet")
+runOrder(machine, TYPES.PLAYER, {work.descriptor})
+equal(first.isDeleted, true, "which is used up")
+equal(second.isDeleted, nil, "the other is not")
+equal(machine.spec_AdvancedDamageSystem.pendingEngine, "3", "and the vehicle gets that engine")
+print("ADS_EngineSwapWorkOrder: wrench wheel passed")

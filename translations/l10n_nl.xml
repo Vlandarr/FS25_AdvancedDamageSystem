@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Vervangt de complete motor.&#10;Wordt geleverd zonder motorolie en koelvloeistof."/>
         <text name="ads_ws_engine_swap_required_parts" text="Deze motor heeft ook nodig: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="motorruil"/>
+        <text name="ads_ws_progress_action_remove_engine" text="motor demonteren"/>
+        <text name="ads_ws_progress_action_install_engine" text="motor monteren"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Deze motor past niet in het voertuig."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Alleen de dealer of je eigen werkplaats kan een motor ruilen."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Demonteer bij zelfonderhoud eerst de motor met de slagmoersleutel en monteer daarna een andere."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Alleen een eigen voertuig kan een andere motor krijgen."/>
         <text name="ads_ws_error_engineSwapPending" text="De nieuwe motor wordt gemonteerd. Wacht even."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Een helper bestuurt het voertuig. Stop de helper eerst."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Koppel de aangekoppelde werktuigen af voor de motorruil."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Tap eerst de motorolie en koelvloeistof af."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="De motor is al gedemonteerd."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Demonteer eerst de gemonteerde motor."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Geen motorpallet voor dit voertuig in de buurt."/>
         <text name="ads_ws_error_invalidPartType" text="De gekozen onderdeelklasse is niet beschikbaar voor dit werk."/>
         <text name="ads_spare_parts_sample" text="Voorbeeld"/>
         <text name="ads_parts_button" text="Onderdelen"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Nieuw"/>
         <text name="ads_wrench_part_used" text="Gebruikt"/>
         <text name="ads_wrench_choose_part" text="%d onderdelen beschikbaar"/>
+        <text name="ads_wrench_remove_engine" text="Motor demonteren"/>
+        <text name="ads_wrench_install_engine" text="Motor monteren"/>
+        <text name="ads_wrench_choose_engine" text="%d motoren beschikbaar"/>
         <text name="ads_engine_start_missing_component" text="Motorstart geblokkeerd: %s ontbreekt."/>
         <text name="ads_ws_progress_action_dismantle_component" text="onderdeel demonteren"/>
         <text name="ads_ws_progress_action_install_component" text="onderdeel monteren"/>

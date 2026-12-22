@@ -93,10 +93,12 @@ vehicle.spec_AdvancedDamageSystem.maintainability = 1
 vehicle.spec_AdvancedDamageSystem.nextWorkOrderId = 1
 AdvancedDamageSystem.INSPECTION_TYPES = {VISUAL = "visual", STANDARD = "standard", COMPLETE = "complete"}
 ADS_Components.getComponentDefinition = function() return {workshop = {}} end
+-- The mobile workshop registers the quick fix, ADS_EngineSwap the engine work
+-- (its listing check is in ADS_EngineSwapWorkOrderTest).
+local notLoaded = {[M.PROCEDURE_TYPES.QUICK_FIX_COMPONENT] = true, [M.PROCEDURE_TYPES.SWAP_ENGINE] = true,
+    [M.PROCEDURE_TYPES.REMOVE_ENGINE] = true, [M.PROCEDURE_TYPES.INSTALL_ENGINE] = true}
 for _, procedureType in pairs(M.PROCEDURE_TYPES) do
-    -- The mobile workshop registers the quick fix, ADS_EngineSwap the engine swap.
-    if procedureType ~= M.PROCEDURE_TYPES.INSPECTION and procedureType ~= M.PROCEDURE_TYPES.QUICK_FIX_COMPONENT
-        and procedureType ~= M.PROCEDURE_TYPES.SWAP_ENGINE then
+    if procedureType ~= M.PROCEDURE_TYPES.INSPECTION and not notLoaded[procedureType] then
         local quote = M.quoteProcedure(vehicle, {type = procedureType, targetId = "motorOil"},
             AdvancedDamageSystem.WORKSHOP.DEALER)
         equal(quote.allowed, false, "procedure is refused: " .. procedureType)

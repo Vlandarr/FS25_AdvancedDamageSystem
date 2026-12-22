@@ -201,8 +201,11 @@ M.PROCEDURE_TYPES = {
     -- Registered by scripts/core/workshop/ADS_MobileWorkshop.lua.
     QUICK_FIX_COMPONENT = "quickFixComponent",
     -- Registered by scripts/core/ADS_EngineSwap.lua; targetId is the kit id
-    -- of the engine option.
-    SWAP_ENGINE = "swapEngine"
+    -- of the engine option. The player removes and installs an engine unit by
+    -- hand in two orders of their own.
+    SWAP_ENGINE = "swapEngine",
+    REMOVE_ENGINE = "removeEngine",
+    INSTALL_ENGINE = "installEngine"
 }
 
 M.ORDER_CHARGE_LOG_PROCEDURE_TYPE = "orderCharges"
@@ -3447,7 +3450,19 @@ function M.getFittedComponentIds(procedureType, targetId)
     if procedureType == M.PROCEDURE_TYPES.REPLACE_COMPONENT
         or procedureType == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
         return {targetId}
-    elseif procedureType == M.PROCEDURE_TYPES.SWAP_ENGINE then
+    elseif procedureType == M.PROCEDURE_TYPES.SWAP_ENGINE
+        or procedureType == M.PROCEDURE_TYPES.INSTALL_ENGINE then
+        return ADS_Config.ENGINE_SWAP.PARTS
+    end
+    return nil
+end
+
+--- Component ids that a procedure (or its log entry) takes off the vehicle
+--- without a new part, or nil. A removed engine lists every part of the unit.
+function M.getDismantledComponentIds(procedureType, targetId)
+    if procedureType == M.PROCEDURE_TYPES.DISMANTLE_COMPONENT then
+        return {targetId}
+    elseif procedureType == M.PROCEDURE_TYPES.REMOVE_ENGINE then
         return ADS_Config.ENGINE_SWAP.PARTS
     end
     return nil
@@ -3464,10 +3479,11 @@ local function getComponentWorkTargets(vehicle, procedure)
     elseif isExclusiveComponentWork(procedure.type)
         or procedure.type == M.PROCEDURE_TYPES.REPLACE_CONSUMABLE then
         return {procedure.targetId}, true
-    elseif procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE then
+    elseif procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE
+        or procedure.type == M.PROCEDURE_TYPES.INSTALL_ENGINE then
         return ADS_EngineSwap.getReplacedPartIds(vehicle, procedure.targetId), true
     end
-    return M.getFittedComponentIds(procedure.type, procedure.targetId) or {}, true
+    return M.getDismantledComponentIds(procedure.type, procedure.targetId) or {}, true
 end
 
 --- Whether two procedures of the vehicle work on the same part in ways that
@@ -4881,7 +4897,8 @@ end
 local function collectResolvedBreakdownIds(vehicle, procedure)
     procedure.resolvedBreakdownIds = {}
     local componentIds = {}
-    for _, componentId in ipairs(M.getFittedComponentIds(procedure.type, procedure.targetId) or {procedure.targetId}) do
+    for _, componentId in ipairs(M.getFittedComponentIds(procedure.type, procedure.targetId)
+        or M.getDismantledComponentIds(procedure.type, procedure.targetId) or {procedure.targetId}) do
         componentIds[componentId] = true
     end
     for breakdownId, breakdown in pairs(vehicle:getActiveBreakdowns() or {}) do
@@ -5078,7 +5095,8 @@ M.registerProcedureType(M.PROCEDURE_TYPES.REPAIR_COMPONENT, {
 function M.getProcedurePartRequirement(procedure)
     if procedure.type == M.PROCEDURE_TYPES.REPLACE_COMPONENT
         or procedure.type == M.PROCEDURE_TYPES.INSTALL_COMPONENT
-        or procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE then
+        or procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE
+        or procedure.type == M.PROCEDURE_TYPES.INSTALL_ENGINE then
         return {componentId = procedure.targetId, quantity = 1,
             tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES,
                 procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM),
@@ -6225,7 +6243,7 @@ local function applyConfirmedWork(entry, procedureType, breakdowns,
     source.origin = "work"
     local fittedIds = M.getFittedComponentIds(procedureType, targetId)
     if procedureType == M.PROCEDURE_TYPES.REPAIR_COMPONENT
-        or procedureType == M.PROCEDURE_TYPES.DISMANTLE_COMPONENT
+        or M.getDismantledComponentIds(procedureType, targetId) ~= nil
         or fittedIds ~= nil then
         for _, breakdownId in ipairs(conditionData.selectedBreakdowns or {}) do
             breakdowns[breakdownId] = nil
@@ -6389,8 +6407,8 @@ local function rememberCompletedEntry(vehicle, entry)
         local lifecycleChanged = false
         local types = M.PROCEDURE_TYPES
         local componentIds = M.getFittedComponentIds(entry.procedureType, entry.targetId)
-        if componentIds == nil and (entry.procedureType == types.REPAIR_COMPONENT
-            or entry.procedureType == types.DISMANTLE_COMPONENT) then
+            or M.getDismantledComponentIds(entry.procedureType, entry.targetId)
+        if componentIds == nil and entry.procedureType == types.REPAIR_COMPONENT then
             componentIds = {entry.targetId}
         end
         if entry.targetId ~= nil and componentIds ~= nil then

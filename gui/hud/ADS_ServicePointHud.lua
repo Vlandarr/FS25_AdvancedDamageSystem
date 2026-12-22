@@ -53,6 +53,8 @@
 -- components in order, each recorded on the server when finished, so looking away keeps
 -- them. Sector states come from the confirmed data through the workshop window's own view
 -- (ADS_WorkshopDialog.getComponentStatusView). Zones and the filter points work the wrench.
+-- In repair mode the zone of the engine block also has a sector for the whole engine
+-- (ADS_EngineSwap.getHandEngine): remove it, or fit one of the engine pallets nearby.
 -- A just-read point, a fully scanned zone and each revealed component send out one ring.
 -- A zone read at the chosen depth stays closed until its data goes stale, the engine has
 -- been started since (the pre-shift cache rule) or the workshop asks to recheck its system.
@@ -519,7 +521,8 @@ function wrench.getKeys(target)
         point.components = zone.components
         keys[#keys + 1] = key
     end
-    if target ~= wrench.keysVehicle then wrench.reportAt = 0 end
+    -- Only the repair mode has the engine sector.
+    if target ~= wrench.keysVehicle or repair ~= wrench.keysRepair then wrench.reportAt = 0 end
     wrench.keys, wrench.keysVehicle, wrench.keysRepair, wrench.nextKeys = keys, target, repair,
         g_time + FINDING_REFRESH_MS
     return keys
@@ -792,6 +795,19 @@ wrench.DISMANTLED_OPTIONS = {
     {label = "ads_wrench_buy_component", icon = WHEEL_ICON_DIRECTORY .. "buyPart.dds", buy = true},
     wrench.REPAIR_BACK
 }
+-- The engine unit as a whole (ADS_EngineSwap) is a sector of the zone with its core part.
+-- Engines are bought through the Parts button, as they differ by power and not only by make.
+wrench.ENGINE_OPTIONS = {
+    {label = "ads_wrench_remove_engine", icon = WHEEL_ICON_DIRECTORY .. "removeComponent.dds",
+        type = "REMOVE_ENGINE"},
+    wrench.REPAIR_BACK
+}
+wrench.ENGINE_REMOVED_OPTIONS = {
+    {label = "ads_wrench_install_engine", icon = WHEEL_ICON_DIRECTORY .. "installComponent.dds",
+        type = "INSTALL_ENGINE", install = true},
+    wrench.REPAIR_BACK
+}
+wrench.MAX_SECTIONS = 16
 -- The options are checked again on this interval while the menu is open (parts nearby, money).
 wrench.REPAIR_CHECK_MS = 1000
 
@@ -1615,6 +1631,34 @@ function wrench.getZoneBlock(target, point)
     if wrench.scan == nil and point.pending == false then return "ads_inspection_point_unchanged" end
 end
 
+-- Repair mode: the engine unit follows the components of the zone with its core part. The
+-- sector names the fitted engine, or shows it as dismantled once its last part is gone.
+-- Returns the number of sectors in use.
+function wrench.addEngineSection(target, report, point, count)
+    local corePartId = ADS_EngineSwap ~= nil and ADS_EngineSwap.CORE_PART_ID or nil
+    local hasCore = false
+    for _, definition in ipairs(point.components or {}) do
+        hasCore = hasCore or definition.id == corePartId
+    end
+    local engine = wrench.repair and hasCore and count < wrench.MAX_SECTIONS
+        and ADS_EngineSwap.getHandEngine(target) or nil
+    if engine == nil then return count end
+    local section = point.sections[count + 1]
+    if section == nil or section.componentId ~= ADS_SparePartsBox.ENGINE_ID then
+        section = {componentId = ADS_SparePartsBox.ENGINE_ID, name = "ads_engine_swap_name",
+            icon = COMPONENT_ICON_DIRECTORY .. ADS_SparePartsBox.ENGINE_ID .. ".dds", known = true}
+        point.sections[count + 1] = section
+    end
+    section.installed = engine.isInstalled
+    if engine.isInstalled then
+        section.text, section.color, section.description = engine.name, CREAM, nil
+    else
+        local view = ADS_WorkshopDialog.getComponentStatusView(target, report, corePartId)
+        section.text, section.color, section.description = view.text, wrench.CRITICAL_COLOR, view.description
+    end
+    return count + 1
+end
+
 -- Zone and sector states from the confirmed data, on a timer (the report walks the log):
 -- every quarter second while a scan reveals components, every second otherwise.
 function wrench.refresh(target)
@@ -1723,7 +1767,8 @@ function wrench.refresh(target)
                     if rank > worstRank then worstRank, worstColor = rank, color end
                 end
             end
-            for i = #point.sections, #components + 1, -1 do point.sections[i] = nil end
+            local count = wrench.addEngineSection(target, report, point, #components)
+            for i = #point.sections, count + 1, -1 do point.sections[i] = nil end
             point.knownCount, point.doneCount, point.pending = known, doneCount, pending
             point.allStale = known > 0 and allStale
             point.conditionColor = worstColor
@@ -1780,13 +1825,10 @@ function wrench.getActiveRepair(point)
     local order = ADS_PlayerWorkshop.getRunningSelfServiceOrder(vehicle)
     local procedure = order ~= nil and order.procedures ~= nil and order.procedures[1] or nil
     if procedure ~= nil then
-        local types = ADS_Maintenance.PROCEDURE_TYPES
-        if procedure.type == types.REPAIR_COMPONENT
-            or procedure.type == types.REPLACE_COMPONENT
-            or procedure.type == types.DISMANTLE_COMPONENT
-            or procedure.type == types.INSTALL_COMPONENT then
+        local sectionId = ADS_PlayerWorkshop.getHandWorkSectionId(procedure)
+        if sectionId ~= nil then
             for _, section in ipairs(point.sections or {}) do
-                if section.componentId == procedure.targetId then
+                if section.componentId == sectionId then
                     local duration = math.max(tonumber(procedure.duration) or 0, 1)
                     local remaining = math.max(tonumber(procedure.remainingTime) or duration, 0)
                     return section, math.clamp(1 - remaining / duration, 0, 1), order
@@ -1847,18 +1889,29 @@ function wrench.updateSections(allowFocus)
     local dx, dy = getCaseAim(point.x, point.y)
     local radius = math.sqrt(dx * dx + dy * dy)
     local count = #point.sections
-    if count >= 1 and count <= 16 then
+    if count >= 1 and count <= wrench.MAX_SECTIONS then
         wrench.section = getWheelChoice(dx, dy, radius, CASE_WHEEL_DIAMETER, count)
     end
+end
+
+-- The jobs of a sector: a component's, or the engine unit's.
+function wrench.getRootOptions(section)
+    local removed = section ~= nil and section.installed == false
+    if section ~= nil and section.componentId == ADS_SparePartsBox.ENGINE_ID then
+        return removed and wrench.ENGINE_REMOVED_OPTIONS or wrench.ENGINE_OPTIONS
+    end
+    return removed and wrench.DISMANTLED_OPTIONS or wrench.REPAIR_OPTIONS
 end
 
 function wrench.getMenuOptions(menu)
     if menu.buying then return menu.purchaseOptions end
     if menu.installing then return menu.installOptions end
-    if menu.section ~= nil and menu.section.installed == false then
-        return wrench.DISMANTLED_OPTIONS
-    end
-    return wrench.REPAIR_OPTIONS
+    return wrench.getRootOptions(menu.section)
+end
+
+function wrench.getInstallType(section)
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    return section.componentId == ADS_SparePartsBox.ENGINE_ID and types.INSTALL_ENGINE or types.INSTALL_COMPONENT
 end
 
 wrench.PART_CONDITION_COLORS = {
@@ -1876,6 +1929,40 @@ function wrench.getPartConditionColor(resource)
     if damage > 0.4 then return wrench.PART_CONDITION_COLORS.NORMAL end
     if damage > 0.2 then return wrench.PART_CONDITION_COLORS.GOOD end
     return wrench.PART_CONDITION_COLORS.EXCELLENT
+end
+
+-- The option of one box, as the server will check it.
+function wrench.getBoxWork(target, section, option, inventory)
+    return ADS_PlayerWorkshop.getHandWorkOption(target, section.componentId, wrench.getInstallType(section),
+        wrench.report, inventory, {partBoxId = option.boxId, partType = option.partType, targetId = option.targetId})
+end
+
+-- An engine on a pallet has a name of its own, and its own time, price and refusal: a larger
+-- one brings the parts the vehicle needs with it. The job is open when one of them fits.
+function wrench.addEngineDetails(target, section, options, installState, inventory)
+    for _, option in ipairs(options) do
+        if option.installOption then
+            local work = wrench.getBoxWork(target, section, option, inventory)
+            local engine = ADS_EngineSwap.getKitOption(target, option.targetId)
+            option.text = ADS_EngineSwap.getKitEngineName(target, option.targetId)
+            if engine ~= nil and engine.hp ~= nil then
+                option.sectorText = string.format(g_i18n:getText("ads_engine_swap_hp"), math.floor(engine.hp + 0.5))
+            end
+            option.realSeconds, option.price = work.realSeconds or 0, work.price
+            option.reason = not work.allowed and work.reason or nil
+            option.requiredText = ADS_WorkshopDialog.getEngineRequiredPartsText(target, option.targetId)
+            installState.allowed = installState.allowed or work.allowed
+        end
+    end
+end
+
+-- Sectors for the boxes that fit, for a component or the engine unit.
+function wrench.getInstallOptions(target, section, installState, inventory)
+    local options = wrench.buildInstallOptions(installState.candidates, installState, section.icon)
+    if section.componentId == ADS_SparePartsBox.ENGINE_ID then
+        wrench.addEngineDetails(target, section, options, installState, inventory)
+    end
+    return options
 end
 
 function wrench.buildInstallOptions(candidates, installState, sectionIcon)
@@ -1914,6 +2001,7 @@ function wrench.buildInstallOptions(candidates, installState, sectionIcon)
         options[#options + 1] = {
             installOption = true,
             boxId = candidate.boxId,
+            targetId = candidate.targetId,
             tier = candidate.tier,
             partType = AdvancedDamageSystem.PART_TYPES ~= nil
                 and AdvancedDamageSystem.PART_TYPES[candidate.tier] or nil,
@@ -1961,28 +2049,25 @@ function wrench.updateRepairMenu()
         menu.nextCheck = g_time + wrench.REPAIR_CHECK_MS
         local ctx = ADS_Workshop.getContext(AdvancedDamageSystem.WORKSHOP.PLAYER, vehicle)
         local inventory = ADS_PlayerWorkshop.scanParts(vehicle, ctx)
-        local rootOptions = menu.section.installed == false and wrench.DISMANTLED_OPTIONS or wrench.REPAIR_OPTIONS
         menu.states = {}
-        for i, option in ipairs(rootOptions) do
+        for i, option in ipairs(wrench.getRootOptions(menu.section)) do
             if option.type ~= nil then
                 local st = ADS_PlayerWorkshop.getHandWorkOption(vehicle, menu.section.componentId,
                     ADS_Maintenance.PROCEDURE_TYPES[option.type], wrench.report, inventory)
-                if option.install and st ~= nil and st.candidates ~= nil and #st.candidates == 1 then
-                    st.singleInstallOption = wrench.buildInstallOptions(st.candidates, st,
-                        menu.section ~= nil and menu.section.icon or nil)[1]
+                if option.install and st ~= nil and st.candidates ~= nil and #st.candidates > 0 then
+                    st.installOptions = wrench.getInstallOptions(vehicle, menu.section, st, inventory)
+                    st.singleInstallOption = #st.candidates == 1 and st.installOptions[1] or nil
                 end
                 menu.states[i] = st
             end
         end
         if menu.installing then
-            local installState = ADS_PlayerWorkshop.getHandWorkOption(vehicle, menu.section.componentId,
-                ADS_Maintenance.PROCEDURE_TYPES.INSTALL_COMPONENT, wrench.report, inventory)
-            local candidates = installState ~= nil and installState.candidates or {}
-            if #candidates == 0 then
+            -- The install job is the first of its wheel.
+            local installState = menu.states[1]
+            if installState == nil or installState.installOptions == nil then
                 menu.installing, menu.installOptions, menu.choice = nil, nil, nil
             else
-                menu.installOptions = wrench.buildInstallOptions(candidates, installState,
-                    menu.section ~= nil and menu.section.icon or nil)
+                menu.installOptions = installState.installOptions
             end
         end
     end
@@ -2051,11 +2136,7 @@ function wrench.clickRepair(target, point)
         return
     end
     if option.installOption then
-        local boxState = ADS_PlayerWorkshop.getHandWorkOption(target, menu.section.componentId,
-            ADS_Maintenance.PROCEDURE_TYPES.INSTALL_COMPONENT, wrench.report, nil, {
-                partBoxId = option.boxId,
-                partType = option.partType
-            })
+        local boxState = wrench.getBoxWork(target, menu.section, option)
         if boxState == nil or not boxState.allowed then
             menu.nextCheck = 0
             M.playDenied()
@@ -2078,8 +2159,7 @@ function wrench.clickRepair(target, point)
         return
     end
     if option.install and #(state.candidates or {}) >= 2 then
-        menu.installOptions = wrench.buildInstallOptions(state.candidates, state,
-            menu.section ~= nil and menu.section.icon or nil)
+        menu.installOptions = state.installOptions
         menu.installing, menu.choice = true, nil
         playMenuSound("open")
         return
@@ -3532,7 +3612,9 @@ function M.update(player, held, allowFocus, pourKey)
     elseif airGun.using then
         airGun.updateFocus()
     end
-    if (wrench.level ~= nil or wrench.repair) and manualInspectionVehicle ~= nil and manualInspectionVehicle == vehicle then
+    -- An engine fitted by hand reloads the vehicle in front of the player.
+    if (wrench.level ~= nil or wrench.repair) and manualInspectionVehicle ~= nil and manualInspectionVehicle == vehicle
+        and not vehicle.isDeleted then
         if g_time >= wrench.reportAt then wrench.refresh(vehicle) end
         wrench.updateSections(allowFocus)
         wrench.updateScan(player, allowFocus)
@@ -4961,7 +5043,7 @@ function wrench.drawZone(point, selected)
     end
     local sections = point.sections or {}
     local count = #sections
-    if selected and count >= 1 and count <= 16 then
+    if selected and count >= 1 and count <= wrench.MAX_SECTIONS then
         local layout = getWheelLayout(count)
         local scan = wrench.scan
         local activeStep = scan ~= nil and scan.point == point and scan.plan.steps[scan.sent + 1] or nil
@@ -5045,9 +5127,19 @@ function wrench.drawZone(point, selected)
     local labelY = point.y - (count >= 1 and CASE_WHEEL_RADIUS + 0.062 or 0.053 * STYLE.FOCUS_SCALE * STYLE.ZONE_SCALE)
     local warning = getPointWarning(point)
     local shownCount = inspectionMode and (point.doneCount or 0) or (point.knownCount or 0)
+    -- The engine unit is no part to inspect.
     local detail = warning or string.format(g_i18n:getText("ads_inspection_zone_progress"),
-        shownCount, count)
+        shownCount, #(point.components or sections))
     drawLabel(point.x, labelY, g_i18n:getText(point.title), 1, 0.017, detail, warning == nil and CREAM or nil)
+end
+
+-- A job with its time, its price and the parts it brings, as the card notes it.
+function wrench.getWorkText(label, work)
+    local text = label .. ": " .. ADS_PlayerWorkshop.formatRealDuration(work.realSeconds or 0)
+    if (work.price or 0) > 0 then
+        text = text .. "  ·  " .. g_i18n:formatMoney(work.price, 0, true, false)
+    end
+    return work.requiredText ~= nil and text .. "  ·  " .. work.requiredText or text
 end
 
 -- Both repair wheels share the component marker and card. The purchase
@@ -5116,8 +5208,11 @@ function wrench.drawRepairMenu(point, menu)
         cardColor = option.color or section.color
         cardBadges = option.badges
         cardHours = option.distanceText
-        note = g_i18n:getText("ads_wrench_install_part") .. ": "
-            .. ADS_PlayerWorkshop.formatRealDuration(option.realSeconds or 0)
+        note = option.reason
+        warning = note ~= nil
+        if not warning then
+            note = wrench.getWorkText(g_i18n:getText(wrench.getRootOptions(section)[1].label), option)
+        end
     elseif option ~= nil and option.buy and #menu.purchaseOptions == 0 then
         note, warning = g_i18n:getText("ads_service_point_unavailable"), true
     elseif option ~= nil and option.tier ~= nil and menu.purchaseWarning ~= nil then
@@ -5125,10 +5220,7 @@ function wrench.drawRepairMenu(point, menu)
     elseif state ~= nil and not state.allowed then
         note, warning = state.reason or g_i18n:getText("ads_service_point_unavailable"), true
     elseif state ~= nil then
-        local details = ADS_PlayerWorkshop.formatRealDuration(state.realSeconds or 0)
-        if (state.price or 0) > 0 then
-            details = details .. "  ·  " .. g_i18n:formatMoney(state.price, 0, true, false)
-        end
+        note = wrench.getWorkText(label, state)
         if option.install and state.candidates ~= nil then
             if #state.candidates == 1 then
                 local single = state.singleInstallOption
@@ -5137,12 +5229,15 @@ function wrench.drawRepairMenu(point, menu)
                     cardColor = single.color or section.color
                     cardBadges = single.badges
                     cardHours = single.distanceText
+                    note = wrench.getWorkText(label, single)
                 end
-            elseif #state.candidates >= 2 then
-                details = details .. "  ·  " .. string.format(g_i18n:getText("ads_wrench_choose_part"), #state.candidates)
+            elseif section.componentId == ADS_SparePartsBox.ENGINE_ID then
+                -- Time and price differ from engine to engine: the list shows them.
+                note = label .. ": " .. string.format(g_i18n:getText("ads_wrench_choose_engine"), #state.candidates)
+            else
+                note = note .. "  ·  " .. string.format(g_i18n:getText("ads_wrench_choose_part"), #state.candidates)
             end
         end
-        note = label .. ": " .. details
     end
     if section.stale then status = status .. "  ·  " .. g_i18n:getText("ads_ws_freshness_stale") end
     drawInspectionCard(point.x, top, {

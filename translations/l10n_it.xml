@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Sostituisce il motore completo.&#10;Fornito senza olio motore e liquido refrigerante."/>
         <text name="ads_ws_engine_swap_required_parts" text="Questo motore richiede anche: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="sostituzione motore"/>
+        <text name="ads_ws_progress_action_remove_engine" text="smontaggio motore"/>
+        <text name="ads_ws_progress_action_install_engine" text="montaggio motore"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Questo motore non può essere montato sul veicolo."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Solo il concessionario o la tua officina possono sostituire un motore."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="In manutenzione autonoma, smonta prima il motore con l'avvitatore a impulsi e poi installane un altro."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Solo un veicolo di tua proprietà può ricevere un altro motore."/>
         <text name="ads_ws_error_engineSwapPending" text="Il nuovo motore è in fase di montaggio. Attendi un momento."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Un aiutante sta guidando il veicolo. Fermalo prima."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Scollega gli attrezzi agganciati prima della sostituzione del motore."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Scarica prima l'olio motore e il liquido refrigerante."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="Il motore è già smontato."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Smonta prima il motore installato."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Nessun pallet con un motore per questo veicolo nelle vicinanze."/>
         <text name="ads_ws_error_invalidPartType" text="La classe di ricambio selezionata non è disponibile per questo lavoro."/>
         <text name="ads_spare_parts_sample" text="Campione"/>
         <text name="ads_parts_button" text="Ricambi"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Nuovo"/>
         <text name="ads_wrench_part_used" text="Usato"/>
         <text name="ads_wrench_choose_part" text="%d ricambi disponibili"/>
+        <text name="ads_wrench_remove_engine" text="Smonta motore"/>
+        <text name="ads_wrench_install_engine" text="Installa motore"/>
+        <text name="ads_wrench_choose_engine" text="%d motori disponibili"/>
         <text name="ads_engine_start_missing_component" text="Avvio motore bloccato: manca %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="smontaggio componente"/>
         <text name="ads_ws_progress_action_install_component" text="montaggio componente"/>

@@ -12,6 +12,8 @@ local M = ADS_PlayerWorkshop
 -- Issued batteries and air filters retain their condition and source farm
 -- until installation or return after an unfinished order.
 -- Wrench repairs use the workshop's shared component diagnosis rules.
+-- A whole engine is taken out and put in as one job of the wrench wheel, on
+-- the sector ENGINE_ID; the work itself belongs to ADS_EngineSwap.
 -- A workshop type with the "selfService" feature is the player doing the
 -- work in person (type PLAYER in WORKSHOP.TYPES). Its pricing is plain type
 -- data: no labor, no shop supplies, no part price (a component comes from
@@ -200,6 +202,36 @@ end
 --- Share of component replacement labor hours allocated to manual installation.
 function M.getInstallTimeShare()
     return math.clamp(tonumber(getConfig().INSTALL_TIME_SHARE) or 0.55, 0.05, 1.0)
+end
+
+-- Taking a part or a whole engine off by hand, and fitting one.
+local function isDismantleWork(procedureType)
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    return procedureType == types.DISMANTLE_COMPONENT or procedureType == types.REMOVE_ENGINE
+end
+
+local function isInstallWork(procedureType)
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    return procedureType == types.INSTALL_COMPONENT or procedureType == types.INSTALL_ENGINE
+end
+
+local function isEngineWork(procedureType)
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    return procedureType == types.REMOVE_ENGINE or procedureType == types.INSTALL_ENGINE
+end
+
+--- The sector of the wrench wheel (ADS_ServicePointHud) a job by hand belongs
+--- to: its component, or the engine unit as a whole; nil for other work.
+function M.getHandWorkSectionId(procedure)
+    if isEngineWork(procedure.type) then
+        return ADS_SparePartsBox.ENGINE_ID
+    end
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    if procedure.type == types.REPAIR_COMPONENT or procedure.type == types.REPLACE_COMPONENT
+        or isDismantleWork(procedure.type) or isInstallWork(procedure.type) then
+        return procedure.targetId
+    end
+    return nil
 end
 
 -- ==========================================================
@@ -1704,6 +1736,8 @@ end
 
 --- Snapshot immediately before a replacement, while the installed state
 --- still belongs to the old part. A failed replacement produces no item.
+--- procedure.returnPosition: the work brought its own new part (an engine
+--- fitted by hand), so the old one goes there instead of to a used up item.
 function M.getRemovedProcedurePart(ctx, vehicle, workOrder, procedure)
     local ownStaff = ctx ~= nil and ADS_OwnWorkshop ~= nil and ADS_OwnWorkshop.isStaffType(ctx.type)
     if vehicle == nil or not vehicle.isServer or not M.returnsRemovedParts(ctx, vehicle) then
@@ -1718,7 +1752,8 @@ function M.getRemovedProcedurePart(ctx, vehicle, workOrder, procedure)
         local partVehicle = getPartVehicle(vehicle, procedure)
         if partVehicle == nil then return nil end
         local box = resolveProcedureBox(vehicle, workOrder, procedure)
-        if not ownStaff and (box == nil or box.isDeleted or box.rootNode == nil or box.rootNode == 0) then
+        if not ownStaff and procedure.returnPosition == nil
+            and (box == nil or box.isDeleted or box.rootNode == nil or box.rootNode == 0) then
             return nil
         end
         local state, tier
@@ -1739,15 +1774,18 @@ function M.getRemovedProcedurePart(ctx, vehicle, workOrder, procedure)
             end
         end
         if state ~= nil then
-            local position = box ~= nil and not box.isDeleted and box.rootNode ~= nil and box.rootNode ~= 0
-                and {getWorldTranslation(box.rootNode)} or {ADS_Utils.getDropPositionBesideVehicle(vehicle)}
+            local position = procedure.returnPosition
+            if position == nil then
+                position = box ~= nil and not box.isDeleted and box.rootNode ~= nil and box.rootNode ~= 0
+                    and {getWorldTranslation(box.rootNode)} or {ADS_Utils.getDropPositionBesideVehicle(vehicle)}
+            end
             return {state = state, tier = tier, position = position, boxed = true}
         end
-    elseif procedure.stockCost ~= nil or ownStaff then
+    elseif procedure.stockCost ~= nil or ownStaff or procedure.returnPosition ~= nil then
         local state = ADS_Consumables.extractPartState(vehicle, procedure.targetId)
         if state ~= nil then
             -- Older orders remember the consumed cost but not its source.
-            return {state = state, position = procedure.stockPartPosition
+            return {state = state, position = procedure.returnPosition or procedure.stockPartPosition
                 or {ADS_Utils.getDropPositionBesideVehicle(vehicle)}}
         end
     end
@@ -1838,7 +1876,8 @@ local function isPartAtHand(vehicle, workOrder, procedure, ctx)
     if box ~= nil and (isProcedureStarted(procedure) or isBoxInRadius(vehicle, box)) then
         return true
     end
-    if procedure.type ~= ADS_Maintenance.PROCEDURE_TYPES.INSTALL_COMPONENT
+    -- The player chose the very part to fit by hand; another one may differ.
+    if not isInstallWork(procedure.type)
         and substituteProcedureBox(vehicle, workOrder, procedure, box, ctx) ~= nil then
         return true
     end
@@ -2288,10 +2327,10 @@ local function capitalizeFirst(text)
     return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
 end
 
-local function getProcedureTitle(procedure)
+local function getProcedureTitle(procedure, vehicle)
     local helpers = ADS_WorkshopDialog ~= nil and ADS_WorkshopDialog.helpers or nil
     if helpers ~= nil and helpers.getProcedureOperationText ~= nil then
-        return capitalizeFirst(helpers.getProcedureOperationText(procedure))
+        return capitalizeFirst(helpers.getProcedureOperationText(procedure, vehicle))
     end
     return capitalizeFirst(tostring(procedure.targetId or procedure.type or ""))
 end
@@ -2389,7 +2428,7 @@ function M.updateClient(dt)
         local duration = math.max(tonumber(procedure.duration) or 0, 1)
         local remaining = math.max(tonumber(procedure.remainingTime) or duration, 0)
         ADS_Hud.setHandActivity(
-            getProcedureTitle(procedure),
+            getProcedureTitle(procedure, vehicle),
             math.min(math.max(1 - remaining / duration, 0), 1),
             WORK_ICON
         )
@@ -2467,8 +2506,7 @@ function M.isMiniGameProcedure(procedure)
         return false
     end
     local types = ADS_Maintenance.PROCEDURE_TYPES
-    return procedure.type == types.DISMANTLE_COMPONENT
-        or procedure.type == types.INSTALL_COMPONENT
+    return isDismantleWork(procedure.type) or isInstallWork(procedure.type)
         or procedure.type == types.REPAIR_COMPONENT
 end
 
@@ -2506,6 +2544,10 @@ function M.getMiniGameBoltCount(procedure)
     end
     local minBolts = math.max(tonumber(cfg.MIN_BOLTS) or 6, 1)
     local maxBolts = math.max(tonumber(cfg.MAX_BOLTS) or 12, minBolts)
+    -- One round for the whole engine, the longest there is.
+    if procedure ~= nil and isEngineWork(procedure.type) then
+        return maxBolts
+    end
     local laborHours = definition ~= nil and definition.workshop ~= nil
         and definition.workshop.laborHours ~= nil and tonumber(definition.workshop.laborHours.replacement) or 1.0
     local count
@@ -2613,7 +2655,7 @@ local function createMiniGameState(vehicle, order, procedure)
     local boltCount = M.getMiniGameBoltCount(procedure)
     local alreadyDone = math.min(math.max(math.floor(tonumber(procedure.miniGameHits) or 0), 0), boltCount)
     local types = ADS_Maintenance ~= nil and ADS_Maintenance.PROCEDURE_TYPES or nil
-    local isInstall = types ~= nil and procedure.type == types.INSTALL_COMPONENT
+    local isInstall = types ~= nil and isInstallWork(procedure.type)
     local isRepair = types ~= nil and procedure.type == types.REPAIR_COMPONENT
     local mode = isRepair and "repair" or (isInstall and "install" or "dismantle")
     if isRepair then
@@ -2655,7 +2697,7 @@ local function createMiniGameState(vehicle, order, procedure)
             vehicle = vehicle,
             orderId = order.id,
             procedureId = procedure.id,
-            componentId = procedure.targetId,
+            componentId = M.getHandWorkSectionId(procedure),
             mode = mode,
             phase = "repair",
             seatState = "done",
@@ -2720,7 +2762,7 @@ local function createMiniGameState(vehicle, order, procedure)
         vehicle = vehicle,
         orderId = order.id,
         procedureId = procedure.id,
-        componentId = procedure.targetId,
+        componentId = M.getHandWorkSectionId(procedure),
         mode = mode,
         phase = phase,
         seatState = phase == "seat" and "ready" or "done",
@@ -2910,7 +2952,7 @@ function M.onMiniGameStep(vehicle, quality, connection)
             return false, "penaltyActive"
         end
         local types = ADS_Maintenance ~= nil and ADS_Maintenance.PROCEDURE_TYPES or nil
-        local isInstall = types ~= nil and procedure.type == types.INSTALL_COMPONENT
+        local isInstall = types ~= nil and isInstallWork(procedure.type)
         local isRepair = types ~= nil and procedure.type == types.REPAIR_COMPONENT
         local penaltyDur = isRepair and (tonumber(cfg.REPAIR_OVERHEAT_MS) or 2600) or (tonumber(cfg.DROP_PENALTY_MS) or 5000)
         procedure.miniGamePenaltyUntil = now + math.max(penaltyDur, 500)
@@ -4377,9 +4419,25 @@ function M.spawnDismantledComponentBox(vehicle, componentId, removedSnapshot)
     })
 end
 
+-- What fitting the box installs on the vehicle: the component, or for the
+-- engine unit (ENGINE_ID) the kit id of the engine on the pallet, which may
+-- be any engine the vehicle takes. Nil when the box does not fit.
+local function getInstallTarget(vehicle, box, componentId)
+    if componentId == ADS_SparePartsBox.ENGINE_ID then
+        local option = ADS_SparePartsBox.isEngineBox(box)
+            and ADS_EngineSwap.getUnitOption(vehicle, ADS_SparePartsBox.getState(box)) or nil
+        if option == nil then
+            return nil
+        end
+        componentId = ADS_EngineSwap.getKitId(option)
+    end
+    return ADS_SparePartsBox.isCompatible(box, vehicle, componentId, nil) and componentId or nil
+end
+
 --- Returns compatible free boxes for component installation sorted for the radial
 --- picker: new parts first (by tier, then distance), then used parts by condition
---- (higher resource, lower stress, higher tier, closer distance).
+--- (higher resource, lower stress, higher tier, closer distance). componentId is
+--- a component or ENGINE_ID; targetId is what the box installs.
 function M.getInstallCandidates(vehicle, componentId, inventory, player)
     inventory = inventory or M.scanParts(vehicle)
     local candidates = {}
@@ -4388,8 +4446,9 @@ function M.getInstallCandidates(vehicle, componentId, inventory, player)
         px, py, pz = getPlayerPosition(player)
     end
     for _, box in ipairs(inventory.boxes or {}) do
-        if not box.isDeleted and not ADS_SparePartsBox.isReserved(box)
-            and ADS_SparePartsBox.isCompatible(box, vehicle, componentId, nil) then
+        local targetId = not box.isDeleted and not ADS_SparePartsBox.isReserved(box)
+            and getInstallTarget(vehicle, box, componentId) or nil
+        if targetId ~= nil then
             local isUsed = ADS_SparePartsBox.isUsed(box)
             local state = ADS_SparePartsBox.getState(box)
             local distance = nil
@@ -4404,6 +4463,7 @@ function M.getInstallCandidates(vehicle, componentId, inventory, player)
             candidates[#candidates + 1] = {
                 box = box,
                 boxId = box.uniqueId,
+                targetId = targetId,
                 state = state,
                 tier = state.tier,
                 isUsed = isUsed,
@@ -4448,9 +4508,11 @@ function M.getInstallCandidates(vehicle, componentId, inventory, player)
     return candidates
 end
 
---- Client: the hand work of one component. procedureType is a
+--- Client: the hand work of one component, or of the whole engine (ENGINE_ID
+--- with REMOVE_ENGINE or INSTALL_ENGINE). procedureType is a
 --- PROCEDURE_TYPES value; report is ADS_Maintenance.getConfirmedData;
---- inventory a scanParts result; extraDescriptor optional {partBoxId, partType}.
+--- inventory a scanParts result; extraDescriptor optional {partBoxId, partType,
+--- targetId (of an engine)}.
 --- Returns {allowed, reason (text), descriptor, price, hours, candidates}.
 function M.getHandWorkOption(vehicle, componentId, procedureType, report, inventory, extraDescriptor)
     local types = ADS_Maintenance.PROCEDURE_TYPES
@@ -4474,17 +4536,23 @@ function M.getHandWorkOption(vehicle, componentId, procedureType, report, invent
     end
     local ctx = ADS_Workshop.getContext(workshopType, vehicle)
     inventory = inventory or M.scanParts(vehicle, ctx)
-    if procedureType == types.INSTALL_COMPONENT then
+    if procedureType == types.REMOVE_ENGINE then
+        local engine = ADS_EngineSwap.getHandEngine(vehicle)
+        descriptor.targetId = engine ~= nil and engine.kitId or nil
+    elseif isInstallWork(procedureType) then
         local candidates = M.getInstallCandidates(vehicle, componentId, inventory, getLocalPlayer())
         option.candidates = candidates
         if extraDescriptor ~= nil and extraDescriptor.partBoxId ~= nil then
             descriptor.partBoxId = extraDescriptor.partBoxId
             descriptor.partType = extraDescriptor.partType or AdvancedDamageSystem.PART_TYPES.OEM
+            descriptor.targetId = extraDescriptor.targetId or componentId
         elseif candidates[1] ~= nil then
             descriptor.partBoxId = candidates[1].boxId
             descriptor.partType = AdvancedDamageSystem.PART_TYPES[candidates[1].tier] or AdvancedDamageSystem.PART_TYPES.OEM
+            descriptor.targetId = candidates[1].targetId
         else
-            option.reason = ADS_Workshop.formatReason("playerPartRequired")
+            option.reason = ADS_Workshop.formatReason(isEngineWork(procedureType)
+                and "enginePalletRequired" or "playerPartRequired")
             return option
         end
     end
@@ -4534,7 +4602,7 @@ function M.getHandWorkOption(vehicle, componentId, procedureType, report, invent
         option.reason = ADS_Workshop.formatReason(quote.reason, quote.reasonArgs)
         return option
     end
-    if procedureType == types.INSTALL_COMPONENT then
+    if isInstallWork(procedureType) then
         local partsOk, partsReason, allocation = M.checkOrderParts(vehicle, {descriptor}, inventory)
         if not partsOk then
             option.reason = ADS_Workshop.formatReason(partsReason)

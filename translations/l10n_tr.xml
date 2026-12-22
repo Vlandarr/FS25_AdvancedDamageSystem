@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Motorun tamamını değiştirir.&#10;Motor yağı ve soğutma sıvısı olmadan gelir."/>
         <text name="ads_ws_engine_swap_required_parts" text="Bu motor için ayrıca gerekli: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="motor değişimi"/>
+        <text name="ads_ws_progress_action_remove_engine" text="motor sökümü"/>
+        <text name="ads_ws_progress_action_install_engine" text="motor montajı"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Bu motor araca takılamaz."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Motoru yalnızca bayi veya kendi atölyen değiştirebilir."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Kendi kendine bakımda önce motoru darbeli anahtarla sökün, ardından başka bir motor takın."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Yalnızca sana ait bir araca başka motor takılabilir."/>
         <text name="ads_ws_error_engineSwapPending" text="Yeni motor takılıyor. Biraz bekle."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Aracı bir yardımcı kullanıyor. Önce onu durdur."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Motor değişiminden önce bağlı ekipmanları ayır."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Önce motor yağını ve soğutma sıvısını boşaltın."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="Motor zaten sökülmüş."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Önce takılı motoru sökün."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Yakında bu araca uygun motor paleti yok."/>
         <text name="ads_ws_error_invalidPartType" text="Seçilen parça sınıfı bu iş için kullanılamıyor."/>
         <text name="ads_spare_parts_sample" text="Numune"/>
         <text name="ads_parts_button" text="Parçalar"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Yeni"/>
         <text name="ads_wrench_part_used" text="Kullanılmış"/>
         <text name="ads_wrench_choose_part" text="%d parça mevcut"/>
+        <text name="ads_wrench_remove_engine" text="Motoru sök"/>
+        <text name="ads_wrench_install_engine" text="Motor tak"/>
+        <text name="ads_wrench_choose_engine" text="%d motor mevcut"/>
         <text name="ads_engine_start_missing_component" text="Motor çalıştırma engellendi: %s eksik."/>
         <text name="ads_ws_progress_action_dismantle_component" text="parça sökümü"/>
         <text name="ads_ws_progress_action_install_component" text="parça montajı"/>

@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Substitui o motor completo.&#10;Vem sem óleo do motor e sem líquido de arrefecimento."/>
         <text name="ads_ws_engine_swap_required_parts" text="Este motor também precisa de: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="troca de motor"/>
+        <text name="ads_ws_progress_action_remove_engine" text="desmontagem do motor"/>
+        <text name="ads_ws_progress_action_install_engine" text="instalação do motor"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="Este motor não pode ser montado no veículo."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Só a concessionária ou a sua própria oficina podem trocar um motor."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="No autoatendimento, desmonte o motor primeiro com a chave de impacto e depois instale outro."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Só um veículo seu pode receber outro motor."/>
         <text name="ads_ws_error_engineSwapPending" text="O novo motor está sendo montado. Aguarde um momento."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="Um ajudante está dirigindo o veículo. Pare-o primeiro."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Desengate os implementos antes da troca de motor."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Drene primeiro o óleo do motor e o líquido de arrefecimento."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="O motor já está desmontado."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Desmonte primeiro o motor instalado."/>
+        <text name="ads_ws_error_enginePalletRequired" text="Nenhum palete com motor para este veículo por perto."/>
         <text name="ads_ws_error_invalidPartType" text="A classe de peça selecionada não está disponível para este serviço."/>
         <text name="ads_spare_parts_sample" text="Amostra"/>
         <text name="ads_parts_button" text="Peças"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="Nova"/>
         <text name="ads_wrench_part_used" text="Usada"/>
         <text name="ads_wrench_choose_part" text="%d peças disponíveis"/>
+        <text name="ads_wrench_remove_engine" text="Desmontar motor"/>
+        <text name="ads_wrench_install_engine" text="Instalar motor"/>
+        <text name="ads_wrench_choose_engine" text="%d motores disponíveis"/>
         <text name="ads_engine_start_missing_component" text="Partida do motor bloqueada: falta %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="desmontagem do componente"/>
         <text name="ads_ws_progress_action_install_component" text="instalação do componente"/>

@@ -199,12 +199,18 @@
         <text name="ads_ws_engine_swap_description" text="Replaces the complete engine.&#10;Comes without engine oil and coolant."/>
         <text name="ads_ws_engine_swap_required_parts" text="This engine also needs: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="engine swap"/>
+        <text name="ads_ws_progress_action_remove_engine" text="engine removal"/>
+        <text name="ads_ws_progress_action_install_engine" text="engine installation"/>
         <text name="ads_ws_error_engineSwapUnavailable" text="This engine cannot be fitted to the vehicle."/>
-        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Only the dealer or your own workshop can swap an engine."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="In self-service, remove the engine with the impact wrench first and then fit another one."/>
         <text name="ads_ws_error_engineSwapNotOwned" text="Only a vehicle you own can get another engine."/>
         <text name="ads_ws_error_engineSwapPending" text="The new engine is being fitted. Wait a moment."/>
         <text name="ads_ws_error_engineSwapHelperActive" text="A helper is driving the vehicle. Stop the helper first."/>
         <text name="ads_ws_error_engineSwapAttachments" text="Detach the attached implements before the engine swap."/>
+        <text name="ads_ws_error_engineFluidsNotDrained" text="Drain the engine oil and coolant first."/>
+        <text name="ads_ws_error_engineAlreadyRemoved" text="The engine is already removed."/>
+        <text name="ads_ws_error_engineStillInstalled" text="Remove the fitted engine first."/>
+        <text name="ads_ws_error_enginePalletRequired" text="No engine pallet for this vehicle nearby."/>
         <text name="ads_ws_error_invalidPartType" text="The selected part class is not available for this work."/>
         <text name="ads_spare_parts_sample" text="Display sample"/>
         <text name="ads_parts_button" text="Parts"/>
@@ -3422,6 +3428,9 @@
         <text name="ads_wrench_part_new" text="New"/>
         <text name="ads_wrench_part_used" text="Used"/>
         <text name="ads_wrench_choose_part" text="%d parts available"/>
+        <text name="ads_wrench_remove_engine" text="Remove engine"/>
+        <text name="ads_wrench_install_engine" text="Fit engine"/>
+        <text name="ads_wrench_choose_engine" text="%d engines available"/>
         <text name="ads_engine_start_missing_component" text="Engine start blocked: %s is missing."/>
         <text name="ads_ws_progress_action_dismantle_component" text="component dismantling"/>
         <text name="ads_ws_progress_action_install_component" text="component installation"/>
