@@ -39,8 +39,8 @@
 --
 -- Shop lock: engine options are chosen only on the new-purchase store page.
 -- When the shop customizes an owned vehicle (new or used alike), its engine
--- row shows the fitted option read-only (a controller focus that lands on
--- the read-only row moves down to the next row), and the server keeps the fitted
+-- row offers only the fitted option. The row stays enabled: a disabled row
+-- traps the controller focus when it is the first row of the screen, and the server keeps the fitted
 -- motor in any configuration change it receives, so the engine of an owned
 -- vehicle changes only through an engine swap.
 --
@@ -63,8 +63,6 @@ local MOTOR_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).
 local TRANSMISSION_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission"
 -- Top speeds closer than this (km/h) are the same transmission.
 local TOP_SPEED_TOLERANCE = 0.5
--- Rows the controller focus may step over to leave the read-only engine row.
-local MAX_FOCUS_STEPS = 10
 -- ADS states engine power in metric hp per kW (ADS_VehicleProfile).
 local HP_PER_KW = 1.36
 
@@ -491,7 +489,9 @@ local function isOwnedEngineLocked()
     return config == nil or config.LOCK_OWNED_ENGINE ~= false
 end
 
--- One engine row cut to the fitted option and disabled. Per-option lists
+-- One engine row cut to the fitted option, so it offers no other engine.
+-- It is not disabled: the screen focuses its first row, and a controller
+-- cannot leave a disabled one. Per-option lists
 -- (texts, prices, icons) keep only the fitted entry. Nil when the fitted
 -- option is not among the row's options.
 local function lockEngineRow(row, fittedIndex)
@@ -517,11 +517,10 @@ local function lockEngineRow(row, fittedIndex)
     end
     locked.options = { items[position] }
     locked.defaultIndex = 1
-    locked.isDisabled = true
     return locked
 end
 
---- Shows an owned vehicle's engine read-only on the shop's configuration
+--- Offers only an owned vehicle's fitted engine on the shop's configuration
 --- rows; returns how many rows were locked. The rows are the screen's
 --- configSelection.options sets, as the game builds them.
 function M.lockShopEngineRows(screen, vehicle)
@@ -564,51 +563,6 @@ local function processStoreItemConfigurations(screen, superFunc, storeItem, vehi
     return result
 end
 
-local function isElementDisabled(element)
-    if element.getIsDisabled ~= nil then
-        return element:getIsDisabled() == true
-    end
-    return element.disabled == true
-end
-
---- Moves a focus that rests on a disabled element (the read-only engine row)
---- down to the next enabled one, so a controller can start navigating.
---- Returns true when the focus moved.
-function M.moveFocusOffDisabled()
-    if FocusManager == nil or FocusManager.getFocusedElement == nil
-        or FocusManager.getNextFocusElement == nil or FocusManager.setFocus == nil then
-        return false
-    end
-    local focused = FocusManager:getFocusedElement()
-    if focused == nil or not isElementDisabled(focused) then
-        return false
-    end
-    local element = focused
-    for _ = 1, MAX_FOCUS_STEPS do
-        local nextElement = FocusManager:getNextFocusElement(element, FocusManager.BOTTOM)
-        if nextElement == nil or nextElement == element or nextElement == focused then
-            return false
-        end
-        element = nextElement
-        if not isElementDisabled(element) then
-            FocusManager:setFocus(element)
-            return true
-        end
-    end
-    return false
-end
-
--- The screen sets its first focus when it shows the store item; afterwards
--- the focus leaves a locked engine row.
-local function afterSetStoreItem(screen, storeItem, vehicle)
-    if vehicle ~= nil and isOwnedEngineLocked() then
-        local ok, err = pcall(M.moveFocusOffDisabled)
-        if not ok then
-            Logging.warning("ADS: Could not move the shop focus off the engine row: %s", tostring(err))
-        end
-    end
-end
-
 --- Keeps the fitted motor in a configuration change of an owned vehicle;
 --- returns true when the request asked for another engine.
 function M.keepFittedEngine(vehicle, buyData)
@@ -645,9 +599,6 @@ function M.installShopLock()
     if ShopConfigScreen ~= nil and ShopConfigScreen.processStoreItemConfigurations ~= nil then
         ShopConfigScreen.processStoreItemConfigurations = Utils.overwrittenFunction(
             ShopConfigScreen.processStoreItemConfigurations, processStoreItemConfigurations)
-    end
-    if ShopConfigScreen ~= nil and ShopConfigScreen.setStoreItem ~= nil and Utils.appendedFunction ~= nil then
-        ShopConfigScreen.setStoreItem = Utils.appendedFunction(ShopConfigScreen.setStoreItem, afterSetStoreItem)
     end
     if ChangeVehicleConfigEvent ~= nil and ChangeVehicleConfigEvent.run ~= nil then
         ChangeVehicleConfigEvent.run = Utils.overwrittenFunction(

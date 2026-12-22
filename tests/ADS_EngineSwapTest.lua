@@ -8,25 +8,7 @@ Logging = { error = function() end, warning = function() end, info = function() 
 Utils = {
     overwrittenFunction = function(oldFunc, newFunc)
         return function(self, ...) return newFunc(self, oldFunc, ...) end
-    end,
-    appendedFunction = function(oldFunc, newFunc)
-        return function(...) oldFunc(...); newFunc(...) end
     end
-}
--- Focus: three rows top to bottom; the screen focuses the first one.
-local focusRows = { { name = "motor" }, { name = "baseColor" }, { name = "wheels" } }
-for i, row in ipairs(focusRows) do
-    row.getIsDisabled = function(self) return self.isLocked == true end
-    row.below = focusRows[i + 1]
-end
-FocusManager = {
-    BOTTOM = "bottom",
-    getFocusedElement = function(self) return self.focused end,
-    getNextFocusElement = function(_, element, direction)
-        assert(direction == "bottom", "moves down")
-        return element.below or element
-    end,
-    setFocus = function(self, element) self.focused = element end
 }
 -- The game's configure screen builds one row per configuration in each set.
 ShopConfigScreen = {
@@ -40,10 +22,6 @@ ShopConfigScreen = {
             } }
         }
         return "built"
-    end,
-    setStoreItem = function(screen, item, vehicle)
-        focusRows[1].isLocked = vehicle ~= nil
-        FocusManager.focused = focusRows[1]
     end
 }
 local appliedConfigurations = nil
@@ -330,14 +308,9 @@ equal(#motorRow.options, 1, "owned engine row cut to one option")
 equal(motorRow.options[1].index, 2, "fitted option shown")
 equal(motorRow.texts[1], "100", "fitted option text kept")
 equal(motorRow.prices[1], 3500, "fitted option price kept")
-equal(motorRow.isDisabled, true, "engine row read-only")
+equal(motorRow.isDisabled, nil, "engine row stays focusable for controllers")
 equal(screen.configurations.motor, 2, "selection follows the fitted engine")
 equal(#screen.configSelection.options[1][1].options, 2, "other rows untouched")
-
-ShopConfigScreen.setStoreItem(screen, storeItem, owned)
-equal(FocusManager.focused, focusRows[2], "focus moves off the read-only engine row")
-ShopConfigScreen.setStoreItem({}, storeItem, nil)
-equal(FocusManager.focused, focusRows[1], "new purchase focus untouched")
 
 local newScreen = {}
 ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)
