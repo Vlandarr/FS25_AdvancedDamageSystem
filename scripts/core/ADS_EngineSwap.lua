@@ -425,7 +425,8 @@ end
 
 --- Parts menu entries of the kits sold for a vehicle, one per swap target
 --- (the fitted engine included). Same shape as the other ADS_PartsShop
---- catalog entries, plus name, iconId, engine (identity) and partIds.
+--- catalog entries, plus name, iconId, engine (identity), partIds and
+--- isInstalled for the fitted engine.
 function M.getKitEntries(vehicle, modelTarget, tiers)
     local entries = {}
     if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
@@ -452,6 +453,7 @@ function M.getKitEntries(vehicle, modelTarget, tiers)
                     M.formatEngine(engine.name, option.hp, option.labelHp)),
                 iconId = ADS_SparePartsBox.ENGINE_ID,
                 engine = engine,
+                isInstalled = option.isFitted == true,
                 partIds = partIds,
                 prices = {}
             }

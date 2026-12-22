@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Verpakking"/>
         <text name="ads_parts_delivery_workshop_default" text="Werkplaats"/>
         <text name="ads_parts_delivery_limit" text="Maximaal %d losse onderdelen. Schakel verpakking in om deze limiet op te heffen."/>
+        <text name="ads_parts_engine_limit" text="Maximaal %d motoren per koeriersbezorging."/>
         <text name="ads_parts_delivery_fee" text="Levering"/>
         <text name="ads_parts_section_options" text="Opties"/>
         <text name="ads_parts_delivery_hint_store" text="De onderdelen wachten bij het afleverpunt van de winkel."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Er is geen vrije ruimte op de afleverplek. Maak ruimte vrij of kies afhalen in de winkel."/>
         <text name="ads_parts_error_storeNoSpace" text="Er is geen vrije ruimte op de afleverplek van de winkel. Maak ruimte vrij, verklein de bestelling of kies bezorging."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Er is geen vrije ruimte op de afleverplek van de winkel voor de pallets. Maak ruimte vrij of kies een andere bezorgoptie."/>
+        <text name="ads_parts_error_engineSeparate" text="Motoren worden op een eigen pallet geleverd en moeten apart van andere onderdelen worden besteld."/>
         <text name="ads_parts_error_emptyOrder" text="De bestelling is leeg."/>
         <text name="ads_parts_error_orderTooLarge" text="Maximaal %d onderdelen per bestelling."/>
         <text name="ads_parts_error_invalidOrder" text="De bestelling bevat onderdelen die voor dit voertuig niet verkrijgbaar zijn."/>

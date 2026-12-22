@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Verpackung"/>
         <text name="ads_parts_delivery_workshop_default" text="Werkstatt"/>
         <text name="ads_parts_delivery_limit" text="Maximal %d lose Teile. Wähle die Verpackung, um diese Grenze aufzuheben."/>
+        <text name="ads_parts_engine_limit" text="Maximal %d Motoren pro Kurierlieferung."/>
         <text name="ads_parts_delivery_fee" text="Lieferung"/>
         <text name="ads_parts_section_options" text="Optionen"/>
         <text name="ads_parts_delivery_hint_store" text="Die Teile warten am Lieferpunkt des Shops."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Am Lieferort ist kein Platz frei. Schaffe Platz oder wähle Abholung im Shop."/>
         <text name="ads_parts_error_storeNoSpace" text="Am Auslieferungsbereich des Shops ist kein Platz frei. Schaffe Platz, verkleinere die Bestellung oder wähle Lieferung."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Am Auslieferungsbereich des Shops ist kein Platz für die Teilepaletten frei. Schaffe Platz oder wähle eine andere Lieferoption."/>
+        <text name="ads_parts_error_engineSeparate" text="Motoren kommen auf einer eigenen Palette und müssen getrennt von anderen Teilen bestellt werden."/>
         <text name="ads_parts_error_emptyOrder" text="Die Bestellung ist leer."/>
         <text name="ads_parts_error_orderTooLarge" text="Höchstens %d Teile pro Bestellung."/>
         <text name="ads_parts_error_invalidOrder" text="Die Bestellung enthält Teile, die für dieses Fahrzeug nicht erhältlich sind."/>

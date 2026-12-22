@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Pakkaus"/>
         <text name="ads_parts_delivery_workshop_default" text="Korjaamo"/>
         <text name="ads_parts_delivery_limit" text="Enintään %d irrallista osaa. Poista rajoitus valitsemalla pakkaus."/>
+        <text name="ads_parts_engine_limit" text="Enintään %d moottoria kuriiritoimitusta kohden."/>
         <text name="ads_parts_delivery_fee" text="Toimitus"/>
         <text name="ads_parts_section_options" text="Asetukset"/>
         <text name="ads_parts_delivery_hint_store" text="Osat odottavat kaupan toimituspisteessä."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Toimituspaikalla ei ole vapaata tilaa. Raivaa tilaa tai valitse nouto kaupasta."/>
         <text name="ads_parts_error_storeNoSpace" text="Kaupan toimituspaikalla ei ole vapaata tilaa. Raivaa tilaa, pienennä tilausta tai valitse kuljetus."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Kaupan toimituspaikalla ei ole vapaata tilaa varaosalavoille. Raivaa tilaa tai valitse toinen toimitustapa."/>
+        <text name="ads_parts_error_engineSeparate" text="Moottorit toimitetaan omalla lavallaan, ja ne on tilattava erikseen muista osista."/>
         <text name="ads_parts_error_emptyOrder" text="Tilaus on tyhjä."/>
         <text name="ads_parts_error_orderTooLarge" text="Enintään %d osaa tilausta kohden."/>
         <text name="ads_parts_error_invalidOrder" text="Tilauksessa on osia, joita ei myydä tähän ajoneuvoon."/>

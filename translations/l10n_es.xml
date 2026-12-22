@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Embalaje"/>
         <text name="ads_parts_delivery_workshop_default" text="Taller"/>
         <text name="ads_parts_delivery_limit" text="Máximo de %d piezas sueltas. Activa el embalaje para eliminar este límite."/>
+        <text name="ads_parts_engine_limit" text="Hasta %d motores por entrega a domicilio."/>
         <text name="ads_parts_delivery_fee" text="Entrega"/>
         <text name="ads_parts_section_options" text="Opciones"/>
         <text name="ads_parts_delivery_hint_store" text="Las piezas esperan en el punto de entrega de la tienda."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="No hay espacio libre en el lugar de entrega. Despeja la zona o elige la recogida en la tienda."/>
         <text name="ads_parts_error_storeNoSpace" text="No hay espacio libre en el punto de entrega de la tienda. Despeja la zona, reduce el pedido o elige envío por mensajería."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="No hay espacio libre en el punto de entrega de la tienda para los palés. Despeja la zona o elige otra opción de entrega."/>
+        <text name="ads_parts_error_engineSeparate" text="Los motores se envían en su propio palé y deben pedirse por separado de las demás piezas."/>
         <text name="ads_parts_error_emptyOrder" text="El pedido está vacío."/>
         <text name="ads_parts_error_orderTooLarge" text="Como máximo %d piezas por pedido."/>
         <text name="ads_parts_error_invalidOrder" text="El pedido contiene piezas no disponibles para este vehículo."/>

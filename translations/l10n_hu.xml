@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Csomagolás"/>
         <text name="ads_parts_delivery_workshop_default" text="Műhely"/>
         <text name="ads_parts_delivery_limit" text="Csomagolás nélkül legfeljebb %d alkatrész rendelhető. A korlát feloldásához kapcsold be a csomagolást."/>
+        <text name="ads_parts_engine_limit" text="Futárszállításonként legfeljebb %d motor."/>
         <text name="ads_parts_delivery_fee" text="Szállítás"/>
         <text name="ads_parts_section_options" text="Beállítások"/>
         <text name="ads_parts_delivery_hint_store" text="Az alkatrészek a bolt átvételi pontján várnak."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="A szállítási helyen nincs szabad hely. Szabadíts fel helyet, vagy válaszd a bolti átvételt."/>
         <text name="ads_parts_error_storeNoSpace" text="A bolt átvételi pontján nincs szabad hely. Szabadíts fel helyet, csökkentsd a rendelést, vagy válassz kiszállítást."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="A bolt átvételi pontján nincs szabad hely a raklapok számára. Szabadíts fel helyet, vagy válassz másik szállítási módot."/>
+        <text name="ads_parts_error_engineSeparate" text="A motorok saját raklapon érkeznek, és a többi alkatrésztől külön kell megrendelni őket."/>
         <text name="ads_parts_error_emptyOrder" text="A rendelés üres."/>
         <text name="ads_parts_error_orderTooLarge" text="Egy rendelésben legfeljebb %d alkatrész lehet."/>
         <text name="ads_parts_error_invalidOrder" text="A rendelés olyan alkatrészt tartalmaz, amely ehhez a járműhöz nem kapható."/>

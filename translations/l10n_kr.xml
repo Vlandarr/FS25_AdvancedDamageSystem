@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="포장"/>
         <text name="ads_parts_delivery_workshop_default" text="정비소"/>
         <text name="ads_parts_delivery_limit" text="포장하지 않으면 최대 %d개까지 주문할 수 있습니다. 이 제한을 해제하려면 포장을 선택하세요."/>
+        <text name="ads_parts_engine_limit" text="택배 배송 1회당 엔진은 최대 %d개입니다."/>
         <text name="ads_parts_delivery_fee" text="배송비"/>
         <text name="ads_parts_section_options" text="옵션"/>
         <text name="ads_parts_delivery_hint_store" text="부품은 상점 배송 지점에서 기다립니다."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="배송 장소에 빈 공간이 없습니다. 공간을 비우거나 상점 수령을 선택하세요."/>
         <text name="ads_parts_error_storeNoSpace" text="상점 출고 구역에 빈 공간이 없습니다. 공간을 비우거나 주문 수량을 줄이거나 배달을 선택하세요."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="상점 출고 구역에 부품 팔레트를 놓을 빈 공간이 없습니다. 공간을 비우거나 다른 배송 방법을 선택하세요."/>
+        <text name="ads_parts_error_engineSeparate" text="엔진은 전용 팔레트로 배송되며 다른 부품과 따로 주문해야 합니다."/>
         <text name="ads_parts_error_emptyOrder" text="주문이 비어 있습니다."/>
         <text name="ads_parts_error_orderTooLarge" text="한 번에 최대 %d개까지 주문할 수 있습니다."/>
         <text name="ads_parts_error_invalidOrder" text="이 차량에 판매하지 않는 부품이 주문에 포함되어 있습니다."/>

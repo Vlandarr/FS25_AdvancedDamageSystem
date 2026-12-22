@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Emballage"/>
         <text name="ads_parts_delivery_workshop_default" text="Atelier"/>
         <text name="ads_parts_delivery_limit" text="Maximum %d pièces en vrac. Activez l’emballage pour lever cette limite."/>
+        <text name="ads_parts_engine_limit" text="Jusqu'à %d moteurs par livraison par coursier."/>
         <text name="ads_parts_delivery_fee" text="Livraison"/>
         <text name="ads_parts_section_options" text="Options"/>
         <text name="ads_parts_delivery_hint_store" text="Les pièces attendent au point de livraison du magasin."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Il n'y a pas de place libre au lieu de livraison. Libérez de l'espace ou choisissez le retrait au magasin."/>
         <text name="ads_parts_error_storeNoSpace" text="Il n'y a pas de place libre au point de livraison du magasin. Libérez de l'espace, réduisez la commande ou choisissez la livraison."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Il n'y a pas de place libre au point de livraison du magasin pour les palettes. Libérez de l'espace ou choisissez une autre option de livraison."/>
+        <text name="ads_parts_error_engineSeparate" text="Les moteurs sont livrés sur leur propre palette et doivent être commandés séparément des autres pièces."/>
         <text name="ads_parts_error_emptyOrder" text="La commande est vide."/>
         <text name="ads_parts_error_orderTooLarge" text="%d pièces au maximum par commande."/>
         <text name="ads_parts_error_invalidOrder" text="La commande contient des pièces indisponibles pour ce véhicule."/>

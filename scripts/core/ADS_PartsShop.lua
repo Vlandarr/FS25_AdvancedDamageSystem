@@ -30,11 +30,10 @@ local M = ADS_PartsShop
 --     .getGradedPartPrice), and delivered as their own shop item
 --     (ADS_ConsumablePack) rather than a parts box;
 --   - an owned vehicle with several engine options also gets the engine swap
---     kits (ADS_EngineSwap.getKitEntries), listed last. Each engine unit is
---     a pallet of its own: a packed order ships it beside the parts pallets
---     without a packaging fee, and its delivery needs pallet-sized spots.
---     The vehicle shop lists none, since the server could not check the
---     engine there;
+--     kits (ADS_EngineSwap.getKitEntries), listed last. An engine unit is a
+--     pallet itself, so engines are ordered apart from other parts, never
+--     packed, and delivered to pallet-sized spots. The vehicle shop lists
+--     none, since the server could not check the engine there;
 --   - the server re-quotes the order, refuses a drifted total, checks the
 --     purchase permission and the balance, reserves every shop or courier
 --     delivery spot before charging (refusing the order when space is lacking),
@@ -74,7 +73,8 @@ M.ERRORS = {
     DELIVERY_INVALID = "deliveryInvalid",
     DELIVERY_TOO_LARGE = "deliveryTooLarge",
     DELIVERY_NO_SPACE = "deliveryNoSpace",
-    STORE_NO_SPACE = "storeNoSpace"
+    STORE_NO_SPACE = "storeNoSpace",
+    ENGINE_SEPARATE = "engineSeparate"
 }
 
 -- Loose courier deliveries need a separate free spot per part. Packed
@@ -446,6 +446,11 @@ end
 --                          ORDER
 -- ==========================================================
 
+--- Whether a catalog entry is an engine swap kit.
+function M.isEngineEntry(entry)
+    return entry.engine ~= nil
+end
+
 --- Validates and prices an order. items: {{componentId, tier, count,
 --- grade}, ...} (grade: fixed-size parts bought from the shop); lines for
 --- the same part, grade and tier are merged. vehicle: the vehicle the parts
@@ -453,8 +458,8 @@ end
 --- shop on the server). modelTarget defaults to the vehicle's model. Returns
 --- the total, the merged lines {componentId, tier, grade, count, unitPrice,
 --- engine and partIds of a swap kit},
---- the number of parts and how many of them are engine units, or nil and an
---- error code.
+--- the number of parts and whether they are engine units (an order holds
+--- either engines or other parts), or nil and an error code.
 function M.quoteOrder(vehicle, items, modelTarget)
     if type(items) ~= "table" or #items == 0 then
         return nil, M.ERRORS.EMPTY
@@ -469,7 +474,7 @@ function M.quoteOrder(vehicle, items, modelTarget)
         return nil, M.ERRORS.INVALID
     end
 
-    local lines, lineByKey, units, total, engineUnits = {}, {}, 0, 0, 0
+    local lines, lineByKey, units, total, isEngineOrder = {}, {}, 0, 0, nil
     for _, item in ipairs(items) do
         local count = math.floor(tonumber(item.count) or 0)
         local tier = type(item.tier) == "string" and string.upper(item.tier) or nil
@@ -484,6 +489,11 @@ function M.quoteOrder(vehicle, items, modelTarget)
         if count <= 0 or unitPrice == nil then
             return nil, M.ERRORS.INVALID
         end
+        local isEngine = M.isEngineEntry(entry)
+        if isEngineOrder ~= nil and isEngineOrder ~= isEngine then
+            return nil, M.ERRORS.ENGINE_SEPARATE
+        end
+        isEngineOrder = isEngine
         local key = partId .. "|" .. tostring(entry.grade or "") .. "|" .. tier
         local line = lineByKey[key]
         if line == nil then
@@ -494,13 +504,12 @@ function M.quoteOrder(vehicle, items, modelTarget)
         end
         line.count = line.count + count
         units = units + count
-        engineUnits = engineUnits + (entry.engine ~= nil and count or 0)
         total = total + unitPrice * count
     end
     if units > M.getMaxOrderUnits() then
         return nil, M.ERRORS.TOO_LARGE
     end
-    return total, lines, units, engineUnits
+    return total, lines, units, isEngineOrder
 end
 
 -- Spawn specifications of every item in a shop pickup order, in spawn order.
@@ -743,15 +752,9 @@ local function getPartsPerPallet()
     return math.max(tonumber(count) or 24, 1)
 end
 
---- Number of parts pallets needed for a packed order; its engine units are
---- not packed in them.
-local function getPalletCount(units, engineUnits)
-    engineUnits = engineUnits or 0
-    local packed = (units or 0) - engineUnits
-    if packed <= 0 and engineUnits > 0 then
-        return 0
-    end
-    return math.max(math.ceil(packed / getPartsPerPallet()), 1)
+--- Number of pallets needed for a packed order.
+local function getPalletCount(units)
+    return math.max(math.ceil(math.max(units or 0, 1) / getPartsPerPallet()), 1)
 end
 
 --- Packaging fee of one parts pallet (TRIWALL_PALLET.PACKAGED_FEE).
@@ -762,19 +765,18 @@ end
 
 --- Packaging fee for an order, charged per
 --- pallet (one pallet holds a full storage of parts).
-function M.getPackagedFee(units, engineUnits)
-    return getFeePerPallet() * getPalletCount(units, engineUnits)
+function M.getPackagedFee(units)
+    return getFeePerPallet() * getPalletCount(units)
 end
 
---- Return both charges separately for the dialog and server; units and
---- engineUnits as quoteOrder returns them.
-function M.getOrderFees(delivery, vehicle, farmId, units, engineUnits)
+--- Return both charges separately for the dialog and server.
+function M.getOrderFees(delivery, vehicle, farmId, units)
     local courier = M.getDeliveryFee(delivery, vehicle, farmId, units)
     local packaged = delivery ~= nil and delivery.packaged == true
     if packaged and (ADS_TriWallPallet == nil or ADS_TriWallPallet.deliverPartsServer == nil) then
         return nil
     end
-    return courier, packaged and M.getPackagedFee(units, engineUnits) or 0
+    return courier, packaged and M.getPackagedFee(units) or 0
 end
 
 --- A preview model has no physical vehicle to receive a delivery.
@@ -794,10 +796,10 @@ end
 
 --- Server only: free spots for count loose items or pallets of a delivery
 --- {kind, placeable, packaged} to the vehicle or a workshop of the farm.
---- palletSized: loose items that include an engine unit; every spot then has
---- room for a pallet, as for a packed order. Returns a list of {x, y, z, rotY}, or
---- nil and an error code. Spots are checked against walls, objects and each
---- other, so items never spawn into one another.
+--- palletSized: the loose items are engine units, which need as much room as
+--- a packed pallet. Returns a list of {x, y, z, rotY}, or nil and an error
+--- code. Spots are checked against walls, objects and each other, so items
+--- never spawn into one another.
 function M.findDeliverySpots(delivery, vehicle, farmId, count, palletSized)
     local kind = delivery ~= nil and delivery.kind or M.DELIVERY.STORE
     local node = getDeliveryNode(delivery, vehicle, farmId)
@@ -851,13 +853,10 @@ end
 -- Each pallet loads at its reserved destination. Failed shop pallets fall
 -- back to loose pickup. Failed courier pallets refund their contents instead
 -- of silently sending them to the shop. No delivery means all fees are refunded.
--- The spots of the parts pallets come first, then one per engine unit.
 -- onPackaged(units, failedUnits, refund, unpackedUnits) runs once every
 -- pallet and part has settled.
-local function deliverPackaged(vehicle, modelTarget, lines, units, engineUnits, farmId, fee, spots, isStore,
-    onPackaged)
-    local palletCount = getPalletCount(units, engineUnits)
-    local pendingParts, pendingPallets = units, palletCount
+local function deliverPackaged(vehicle, modelTarget, lines, units, farmId, fee, spots, isStore, onPackaged)
+    local pendingParts, pendingPallets = units, getPalletCount(units)
     local failedUnits, unpackedUnits, refund, feeRefund = 0, 0, 0, 0
     local reported = false
     local function refundAmount(amount)
@@ -908,10 +907,10 @@ local function deliverPackaged(vehicle, modelTarget, lines, units, engineUnits, 
         report()
     end
 
-    local parts, engines = {}, {}
+    local parts = {}
     for _, line in ipairs(lines) do
         local specs = buildStoreSpawnSpecs({{componentId = line.componentId, grade = line.grade,
-            tier = line.tier, count = 1, engine = line.engine}})
+            tier = line.tier, count = 1}})
         local spec = specs ~= nil and specs[1] or nil
         for _ = 1, line.count do
             local part = {line = line, settled = false}
@@ -939,14 +938,10 @@ local function deliverPackaged(vehicle, modelTarget, lines, units, engineUnits, 
                 part.unpacked = true
                 part.spawn(spots[1])
             end
-            local list = line.engine ~= nil and engines or parts
-            list[#list + 1] = part
+            parts[#parts + 1] = part
         end
     end
-    for index, part in ipairs(engines) do
-        part.spawn(spots[palletCount + index])
-    end
-    if #parts > 0 and not ADS_TriWallPallet.deliverPartsServer(farmId, parts, spots, settlePallet) then
+    if not ADS_TriWallPallet.deliverPartsServer(farmId, parts, spots, settlePallet) then
         for _ = 1, pendingPallets do
             settlePallet(false)
         end
@@ -970,11 +965,15 @@ function M.purchase(vehicle, items, farmId, expectedTotal, modelTarget, delivery
     if g_server == nil then
         return false, M.ERRORS.SERVER_ONLY
     end
-    local total, lines, units, engineUnits = M.quoteOrder(vehicle, items, modelTarget)
+    local total, lines, units, isEngineOrder = M.quoteOrder(vehicle, items, modelTarget)
     if total == nil then
         return false, lines
     end
-    local fee, packagingFee = M.getOrderFees(delivery, vehicle, farmId, units, engineUnits)
+    local packaged = delivery ~= nil and delivery.packaged == true
+    if packaged and isEngineOrder then
+        return false, M.ERRORS.DELIVERY_INVALID
+    end
+    local fee, packagingFee = M.getOrderFees(delivery, vehicle, farmId, units)
     if fee == nil then
         return false, M.ERRORS.DELIVERY_INVALID
     end
@@ -989,7 +988,6 @@ function M.purchase(vehicle, items, farmId, expectedTotal, modelTarget, delivery
     if expectedTotal ~= nil and math.abs(total - expectedTotal) > 1 then
         return false, M.ERRORS.PRICE_CHANGED
     end
-    local packaged = delivery ~= nil and delivery.packaged == true
     local farm = g_farmManager ~= nil and g_farmManager:getFarmById(farmId) or nil
     if farm == nil then
         return false, M.ERRORS.PAYMENT_FAILED
@@ -997,8 +995,6 @@ function M.purchase(vehicle, items, farmId, expectedTotal, modelTarget, delivery
         return false, M.ERRORS.INSUFFICIENT_FUNDS
     end
     local spots, commitStorePlaces
-    -- Packed: one spot per parts pallet and per engine unit, all pallet-sized.
-    local spotCount = packaged and getPalletCount(units, engineUnits) + engineUnits or units
     if isStore and not packaged then
         local specs = buildStoreSpawnSpecs(lines)
         if specs == nil then
@@ -1011,13 +1007,14 @@ function M.purchase(vehicle, items, farmId, expectedTotal, modelTarget, delivery
             return false, M.ERRORS.STORE_NO_SPACE
         end
     elseif isStore then
-        spots, commitStorePlaces = ADS_TriWallPallet.reserveDeliveryPlaces(spotCount)
-        if spots == nil or #spots < spotCount then
+        spots, commitStorePlaces = ADS_TriWallPallet.reserveDeliveryPlaces(getPalletCount(units))
+        if spots == nil or #spots < getPalletCount(units) then
             return false, M.ERRORS.STORE_NO_SPACE
         end
     else
         local spotError
-        spots, spotError = M.findDeliverySpots(delivery, vehicle, farmId, spotCount, engineUnits > 0)
+        spots, spotError = M.findDeliverySpots(delivery, vehicle, farmId,
+            packaged and getPalletCount(units) or units, isEngineOrder)
         if spots == nil then
             return false, spotError
         end
@@ -1059,7 +1056,7 @@ function M.purchase(vehicle, items, farmId, expectedTotal, modelTarget, delivery
     end
 
     if packaged then
-        return deliverPackaged(vehicle, modelTarget, lines, units, engineUnits, farmId, fee, spots, isStore, onPackaged)
+        return deliverPackaged(vehicle, modelTarget, lines, units, farmId, fee, spots, isStore, onPackaged)
     end
     local index = 0
     for _, line in ipairs(lines) do

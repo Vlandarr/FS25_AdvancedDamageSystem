@@ -22,6 +22,7 @@ ADS_PartsShop = {TIERS = {"AFTERMARKET", "OEM", "PREMIUM"},
     ERRORS = {DELIVERY_TOO_LARGE = "deliveryTooLarge", STORE_NO_SPACE = "storeNoSpace"},
     getOrderFees = function(delivery) return 0, delivery.packaged and 10 or 0 end,
     getDeliveryOptions = function() return {{kind = 1}} end,
+    isEngineEntry = function(entry) return entry.engine ~= nil end,
     getCatalog = function() return catalog end}
 g_gui = {showDialog = function(_, name) equal(name, "ADS_PartsDialog", "opens parts menu") end}
 dofile("gui/dialogs/ADS_PartsDialog.lua")
@@ -143,7 +144,7 @@ end
         function e:setVisible(v) self.visible = v end
         return e
     end
-    local d = setmetatable({deliveryOptions = {{kind = 1}, {kind = 2}}, deliveryIndex = 1, catalog = {1, 2, 3, 4, 5}},
+    local d = setmetatable({deliveryOptions = {{kind = 1}, {kind = 2}}, deliveryIndex = 1, order = {}, catalog = {1, 2, 3, 4, 5}},
         {__index = ADS_PartsDialog})
     for _, name in ipairs({"optionsSection", "orderSection", "orderSurface", "orderTitle", "orderDivider",
         "orderList", "orderSliderBox", "orderSlider", "catalogSection", "catalogSliderBox",
@@ -328,7 +329,7 @@ do
             setDisabled = function(self, disabled) self.disabled = disabled end}
     end
     g_i18n.getText = function(_, key) return key .. " %d" end
-    local d = setmetatable({order = {radiator = {count = 7}}, deliveryOptions = {{kind = 2}, {kind = 1}},
+    local d = setmetatable({catalog = catalog, order = {radiator = {count = 7}}, deliveryOptions = {{kind = 2}, {kind = 1}},
         deliveryIndex = 1, unitsText = field(), deliveryHintText = field(), totalText = field(),
         buyButton = field(), requestPending = false, layoutSections = function() end,
         getOrderTotal = function() return 100 end}, {__index = ADS_PartsDialog})
@@ -345,6 +346,93 @@ do
     d:onClickDelivery(2)
     equal(d.deliveryHintText.text, "", "pickup has no six-part warning")
 end
+
+-- Engines and other parts are ordered apart, and an engine order cannot be
+-- packed.
+;(function()
+    local oldCatalog, oldGetText = catalog, g_i18n.getText
+    g_i18n.getText = function(_, key) return key .. (key == "ads_parts_engine_limit" and " %d" or "") end
+    catalog = {{componentId = "radiator", prices = {OEM = 100}},
+        {componentId = "engineSwap:1", engine = {}, isInstalled = true, name = "Engine 1", prices = {OEM = 900}},
+        {componentId = "engineSwap:2", engine = {}, name = "Engine 2", prices = {OEM = 950}}}
+    local shown
+    InfoDialog = {show = function(text) shown = text end}
+    local function field()
+        return {setText = function(self, text) self.text = text end, setTextColor = function() end,
+            setVisible = function(self, visible) self.visible = visible end,
+            setState = function(self, state) self.state = state end,
+            setDisabled = function(self, disabled) self.disabled = disabled end}
+    end
+    local d = setmetatable({catalog = catalog, order = {}, selectedTier = {}, deliveryOptions = {{kind = 2}},
+        deliveryIndex = 1, packaged = true, packagingOption = field(), deliveryHintText = field()},
+        {__index = ADS_PartsDialog})
+    d.refresh = d.updatePackagingOption
+    local function hint()
+        d:updateDeliveryHint(false)
+        return d.deliveryHintText.text
+    end
+    d:prefillOrder({{componentId = "radiator", tier = "OEM", count = 1},
+        {componentId = "engineSwap:1", tier = "OEM", count = 1}})
+    equal(d.order.radiator ~= nil, true, "first kind stays")
+    equal(d.order["engineSwap:1"], nil, "an engine does not join parts")
+    d:updatePackagingOption()
+    equal(d.packagingOption.disabled, false, "parts may be packed")
+    equal(d:getDelivery().packaged, true, "and are")
+    equal(hint(), "ads_parts_error_engineSeparate", "the hint explains the rows that are off")
+
+    d.order = {["engineSwap:2"] = {tier = "OEM", count = 1}}
+    d:updatePackagingOption()
+    equal(d.packagingOption.disabled, true, "no packing for an engine order")
+    equal(d.packagingOption.state, 1, "the switch reads No")
+    equal(d:getDelivery().packaged, false, "the order goes unpacked")
+    d:prefillOrder({{componentId = "radiator", tier = "OEM", count = 1},
+        {componentId = "engineSwap:1", tier = "OEM", count = 1}})
+    equal(d.order.radiator, nil, "parts do not join an engine")
+    equal(d.order["engineSwap:1"] ~= nil, true, "another engine does")
+    d:updateDeliveryHint(true, 6)
+    equal(d.deliveryHintText.text, "ads_parts_engine_limit 6", "the limit text offers no packing")
+
+    d.order = {}
+    d:updatePackagingOption()
+    equal(d.packagingOption.disabled, false, "the switch is free again")
+    equal(d.packagingOption.state, 2, "with the earlier choice")
+    equal(hint(), "", "no hint without an order")
+
+    -- The repair cart keeps the same rule.
+    local tractor = {spec_AdvancedDamageSystem = {}}
+    equal(ADS_PartsDialog.addToRepairCart(tractor, "radiator", "OEM"), true, "part in the cart")
+    local added, message = ADS_PartsDialog.addToRepairCart(tractor, "engineSwap:1", "OEM")
+    equal(added, false, "no engine beside it")
+    equal(message, "ads_parts_error_engineSeparate", "with the reason")
+
+    -- Catalog rows: Add is off for the other kind and free again on reuse of
+    -- the cell; the fitted engine carries the Installed chip.
+    local oldUtils, oldParts, badge = ADS_Utils, AdvancedDamageSystem, nil
+    ADS_Utils = {CONSUMABLE_SIZE_BADGES = {}, getTierBadge = function() return {} end, centerBadges = function() end,
+        applyNameBadges = function(_, badges) badge = badges[1].badge end}
+    AdvancedDamageSystem = {PART_TYPES = {OEM = "oem"}}
+    local cellElements = {}
+    local cell = {getAttribute = function(_, name)
+        if name == "rowSurface" or name == "partIcon" then return nil end
+        cellElements[name] = cellElements[name] or field()
+        local e = cellElements[name]
+        e.setTexts, e.getDescendantByName, e.setImageFilename = function() end, function() end, function() end
+        return e
+    end}
+    d.order = {radiator = {tier = "OEM", count = 1}}
+    d:populateCatalogCell(catalog[2], cell)
+    equal(cellElements.addButton.disabled, true, "Add is off for an engine beside parts")
+    equal(badge.text, "Installed", "the fitted engine is marked")
+    d:onClickAdd({adsPartId = "engineSwap:1"})
+    equal(d.order["engineSwap:1"], nil, "a click adds nothing")
+    equal(shown, "ads_parts_error_engineSeparate", "but tells why")
+    d.order = {}
+    d:populateCatalogCell(catalog[3], cell)
+    equal(cellElements.addButton.disabled, false, "a reused row is free again")
+    equal(badge, nil, "and drops the mark")
+    catalog, g_i18n.getText, ADS_Utils, AdvancedDamageSystem = oldCatalog, oldGetText, oldUtils, oldParts
+    print("ADS_PartsDialog: separate engine orders passed")
+end)()
 
 -- The original one-byte delivery field carries both choices. Only a
 -- workshop destination is followed by a placeable reference.

@@ -20,6 +20,10 @@ local modDirectory = g_currentModDirectory
 -- the workshop cart) and puts the part in the order with Add; an ordered row
 -- turns towards the selection green and shows the quantity switch and the
 -- remove button instead. The order table below lists the chosen parts.
+-- An order holds either engine swap kits or other parts: while one kind is in
+-- the order, Add is off on the rows of the other, and an engine order cannot
+-- be packed (an engine unit is a pallet itself). The kit of the engine the
+-- vehicle has now carries an Installed chip.
 -- The wrench's repair cart keeps an unsubmitted order per vehicle on this client.
 local repairCarts = setmetatable({}, {__mode = "k"})
 
@@ -77,6 +81,8 @@ local LIST_HEADER = 46
 
 -- Chip slot inside the quality switch, between its arrows.
 local QUALITY_BADGE_SLOT = {X = 30, WIDTH = 110}
+
+local INSTALLED_BADGE_COLOR = {0.05, 0.19, 0.23, 1}
 
 -- Size and quality chips after the part name (TIER_BADGE_LAYOUTS fields).
 local NAME_BADGE_LAYOUT = {
@@ -197,8 +203,13 @@ local function setIcon(cell, entry)
     end
 end
 
+local function getInstalledBadge()
+    return {text = getText("ads_ws_work_component_installed", "Installed"), color = INSTALLED_BADGE_COLOR}
+end
+
 -- Name with the size chip of a fixed-size part (the grade the vehicle takes)
--- and, for an ordered part, the chosen quality.
+-- or the chip of the installed engine and, for an ordered part, the chosen
+-- quality.
 local function setName(cell, entry, tier)
     local name = cell:getAttribute("partName")
     -- An engine swap kit names its engine.
@@ -209,7 +220,8 @@ local function setName(cell, entry, tier)
         {
             element = cell:getAttribute("sizeBadge"),
             textElement = cell:getAttribute("sizeBadgeText"),
-            badge = sizeColor ~= nil and {text = entry.grade, color = sizeColor.color} or nil
+            badge = sizeColor ~= nil and {text = entry.grade, color = sizeColor.color}
+                or (entry.isInstalled and getInstalledBadge()) or nil
         },
         {
             element = cell:getAttribute("tierBadge"),
@@ -301,6 +313,25 @@ local function findEntry(catalog, partId)
         end
     end
     return nil
+end
+
+-- Whether the order holds engine swap kits (true) or other parts (false);
+-- nil without a part. One part tells, since an order never holds both.
+local function isEngineOrder(catalog, order)
+    for partId in pairs(order) do
+        local entry = findEntry(catalog, partId)
+        if entry ~= nil then
+            return ADS_PartsShop.isEngineEntry(entry)
+        end
+    end
+    return nil
+end
+
+-- Whether the entry has to go into an order of its own (the server refuses
+-- a mixed order, see ADS_PartsShop.quoteOrder).
+local function isOtherOrderKind(catalog, order, entry)
+    local engineOrder = isEngineOrder(catalog, order)
+    return engineOrder ~= nil and engineOrder ~= ADS_PartsShop.isEngineEntry(entry)
 end
 
 local function getOrderUnits(order, exceptPartId)
@@ -443,7 +474,8 @@ end
 
 --- Returns success, an error message on failure, and whether the tier changed.
 function ADS_PartsDialog.addToRepairCart(vehicle, partId, tier)
-    local entry = findEntry(ADS_PartsShop.getCatalog(vehicle), partId)
+    local catalog = ADS_PartsShop.getCatalog(vehicle)
+    local entry = findEntry(catalog, partId)
     if entry == nil or entry.prices[tier] == nil then
         return false, getText("ads_parts_error_invalidOrder")
     end
@@ -455,6 +487,9 @@ function ADS_PartsDialog.addToRepairCart(vehicle, partId, tier)
     if cart == nil then
         cart = {order = {}}
         repairCarts[vehicle] = cart
+    end
+    if isOtherOrderKind(catalog, cart.order, entry) then
+        return false, getText("ads_parts_error_engineSeparate")
     end
     local line = cart.order[partId]
     -- The parts dialog holds a single quality per part. Changing quality
@@ -502,6 +537,11 @@ function ADS_PartsDialog:getOrderUnits(exceptPartId)
     return getOrderUnits(self.order, exceptPartId)
 end
 
+--- Whether the order holds engine swap kits.
+function ADS_PartsDialog:isEngineOrder()
+    return isEngineOrder(self.catalog, self.order) == true
+end
+
 --- Largest count a part may take without passing the order limit.
 function ADS_PartsDialog:getMaxCount(partId)
     return math.max(ADS_PartsShop.getMaxOrderUnits() - self:getOrderUnits(partId), 1)
@@ -515,7 +555,8 @@ function ADS_PartsDialog:prefillOrder(items)
         local tier = item.tier
         local existing = self.order[item.componentId]
         if entry ~= nil and entry.prices[tier] ~= nil
-            and (existing == nil or existing.tier == tier) then
+            and (existing == nil or existing.tier == tier)
+            and not isOtherOrderKind(self.catalog, self.order, entry) then
             local count = math.max(math.floor(tonumber(item.count) or 0), 0)
             local room = ADS_PartsShop.getMaxOrderUnits() - self:getOrderUnits()
             count = math.min(count, math.max(room, 0))
@@ -539,6 +580,7 @@ function ADS_PartsDialog:refresh()
         end
     end
     self:layoutSections()
+    self:updatePackagingOption()
     self.catalogList:reloadData()
     self.orderList:reloadData()
     self:updateSummary()
@@ -552,7 +594,7 @@ function ADS_PartsDialog:layoutSections()
 
     -- Summary rows from the bottom: total, packaging, delivery, parts count.
     local rows = {self.totalRow}
-    local showPackaging = hasOrder and self.packaged == true
+    local showPackaging = hasOrder and self:getDelivery().packaged
     if self.packagingFeeRow ~= nil then
         self.packagingFeeRow:setVisible(showPackaging)
         if showPackaging then
@@ -608,11 +650,13 @@ function ADS_PartsDialog:layoutSections()
     self.layoutHeight = iconY + HEADER_ICON_SIZE + DIALOG_FRAME_HEIGHT
 end
 
---- Snapshot both choices for the purchase confirmation.
+--- Snapshot both choices for the purchase confirmation. The packaging choice
+--- returns once the order holds no engine.
 function ADS_PartsDialog:getDelivery()
     local option = (self.deliveryOptions or {})[self.deliveryIndex or 1]
     return {kind = option and option.kind or ADS_PartsShop.DELIVERY.STORE,
-        name = option and option.name, placeable = option and option.placeable, packaged = self.packaged == true}
+        name = option and option.name, placeable = option and option.placeable,
+        packaged = self.packaged == true and not self:isEngineOrder()}
 end
 
 --- Keep the draft intact when changing delivery or switching packing off.
@@ -626,12 +670,33 @@ function ADS_PartsDialog:updateDeliveryHint(overLimit, limit)
         return
     end
     if overLimit then
-        self.deliveryHintText:setText(string.format(getText("ads_parts_delivery_limit",
-            "Up to %d loose parts. Enable packaging to remove this limit."), limit))
+        local text = self:isEngineOrder() and getText("ads_parts_engine_limit", "Up to %d engines per courier delivery.")
+            or getText("ads_parts_delivery_limit", "Up to %d loose parts. Enable packaging to remove this limit.")
+        self.deliveryHintText:setText(string.format(text, limit))
         self.deliveryHintText:setTextColor(unpack(NEGATIVE_COLOR))
         return
     end
-    self.deliveryHintText:setText("")
+    -- Explains the switched-off Add buttons and packaging choice.
+    self.deliveryHintText:setText(self:hasBlockedEntries() and getText("ads_parts_error_engineSeparate") or "")
+    self.deliveryHintText:setTextColor(unpack(TEXT_COLOR))
+end
+
+--- Whether the current order keeps some catalog entry out.
+function ADS_PartsDialog:hasBlockedEntries()
+    for _, entry in ipairs(self.catalog) do
+        if isOtherOrderKind(self.catalog, self.order, entry) then
+            return true
+        end
+    end
+    return false
+end
+
+--- An engine order shows packaging switched off and locked.
+function ADS_PartsDialog:updatePackagingOption()
+    if self.packagingOption ~= nil then
+        self.packagingOption:setState(self:getDelivery().packaged and 2 or 1)
+        self.packagingOption:setDisabled(self:isEngineOrder())
+    end
 end
 
 function ADS_PartsDialog:onClickDelivery(state)
@@ -653,13 +718,12 @@ function ADS_PartsDialog:getOrderTotal(items)
     if #items == 0 then
         return 0, 0, 0, 0
     end
-    local partsTotal, _, units, engineUnits = ADS_PartsShop.quoteOrder(self.vehicle, items, self.shopTarget)
+    local partsTotal, _, units = ADS_PartsShop.quoteOrder(self.vehicle, items, self.shopTarget)
     if partsTotal == nil then
         return nil
     end
     local fee, packagingFee = ADS_PartsShop.getOrderFees(self:getDelivery(),
-        self.shopTarget == nil and self.vehicle or nil, getBuyerFarmId(self.vehicle, self.shopTarget ~= nil), units,
-        engineUnits)
+        self.shopTarget == nil and self.vehicle or nil, getBuyerFarmId(self.vehicle, self.shopTarget ~= nil), units)
     if fee == nil then
         return nil
     end
@@ -729,6 +793,7 @@ function ADS_PartsDialog:populateCatalogCell(entry, cell)
     local price = cell:getAttribute("partPrice")
     qualityOption:setVisible(line == nil)
     addButton:setVisible(line == nil)
+    addButton:setDisabled(isOtherOrderKind(self.catalog, self.order, entry))
     countOption:setVisible(line ~= nil)
 
     if line == nil then
@@ -803,6 +868,10 @@ function ADS_PartsDialog:onClickAdd(button)
     local entry = findEntry(self.catalog, button ~= nil and button.adsPartId or nil)
     local tier = entry ~= nil and self:getSelectedTier(entry) or nil
     if entry == nil or tier == nil or self.requestPending then
+        return
+    end
+    if isOtherOrderKind(self.catalog, self.order, entry) then
+        InfoDialog.show(getText("ads_parts_error_engineSeparate"))
         return
     end
     if self:getOrderUnits() >= ADS_PartsShop.getMaxOrderUnits() then

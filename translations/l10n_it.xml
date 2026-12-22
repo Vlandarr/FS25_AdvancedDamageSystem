@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Imballaggio"/>
         <text name="ads_parts_delivery_workshop_default" text="Officina"/>
         <text name="ads_parts_delivery_limit" text="Massimo %d ricambi sfusi. Attiva l’imballaggio per rimuovere questo limite."/>
+        <text name="ads_parts_engine_limit" text="Fino a %d motori per consegna con corriere."/>
         <text name="ads_parts_delivery_fee" text="Consegna"/>
         <text name="ads_parts_section_options" text="Opzioni"/>
         <text name="ads_parts_delivery_hint_store" text="I ricambi attendono al punto di consegna del negozio."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Non c'è spazio libero nel luogo di consegna. Libera l'area o scegli il ritiro al negozio."/>
         <text name="ads_parts_error_storeNoSpace" text="Non c'è spazio libero al punto di consegna del negozio. Libera l'area, riduci l'ordine o scegli la consegna."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Non c'è spazio libero al punto di consegna del negozio per i pallet. Libera l'area o scegli un'altra opzione di consegna."/>
+        <text name="ads_parts_error_engineSeparate" text="I motori vengono spediti su un pallet dedicato e vanno ordinati separatamente dagli altri ricambi."/>
         <text name="ads_parts_error_emptyOrder" text="L&#x27;ordine è vuoto."/>
         <text name="ads_parts_error_orderTooLarge" text="Al massimo %d pezzi per ordine."/>
         <text name="ads_parts_error_invalidOrder" text="L&#x27;ordine contiene pezzi non disponibili per questo veicolo."/>

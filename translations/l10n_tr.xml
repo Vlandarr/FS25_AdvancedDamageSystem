@@ -220,6 +220,7 @@
         <text name="ads_parts_packaging" text="Paketleme"/>
         <text name="ads_parts_delivery_workshop_default" text="Atölye"/>
         <text name="ads_parts_delivery_limit" text="Ambalajsız en fazla %d parça sipariş edilebilir. Bu sınırı kaldırmak için ambalajlamayı açın."/>
+        <text name="ads_parts_engine_limit" text="Kurye teslimatı başına en fazla %d motor."/>
         <text name="ads_parts_delivery_fee" text="Teslimat"/>
         <text name="ads_parts_section_options" text="Seçenekler"/>
         <text name="ads_parts_delivery_hint_store" text="Parçalar mağazanın teslimat noktasında bekler."/>
@@ -236,6 +237,7 @@
         <text name="ads_parts_error_deliveryNoSpace" text="Teslimat yerinde boş alan yok. Yer açın veya mağazadan teslim almayı seçin."/>
         <text name="ads_parts_error_storeNoSpace" text="Mağaza teslimat noktasında boş alan yok. Yer açın, siparişi azaltın veya kurye teslimatını seçin."/>
         <text name="ads_parts_error_storeNoSpacePackaged" text="Mağaza teslimat noktasında paletler için boş alan yok. Yer açın veya başka bir teslimat seçeneği seçin."/>
+        <text name="ads_parts_error_engineSeparate" text="Motorlar kendi paletinde gönderilir ve diğer parçalardan ayrı sipariş edilmelidir."/>
         <text name="ads_parts_error_emptyOrder" text="Sipariş boş."/>
         <text name="ads_parts_error_orderTooLarge" text="Bir siparişte en fazla %d parça olabilir."/>
         <text name="ads_parts_error_invalidOrder" text="Sipariş bu araç için satılmayan parçalar içeriyor."/>

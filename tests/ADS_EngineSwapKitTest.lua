@@ -134,6 +134,8 @@ equal(#kits, 3, "one kit per swap target, the fitted engine included")
 equal(kits[3].componentId, "engineSwap:3", "kit id names the engine option")
 equal(kits[3].name, "Engine swap: Farmall 120 C, 117 hp", "kit name")
 equal(kits[3].iconId, "engineSwap", "kit icon")
+equal(kits[2].isInstalled, true, "the fitted engine is marked")
+equal(kits[1].isInstalled or kits[3].isInstalled, false, "the others are not")
 equal(kits[3].prices.OEM, parts + 27 * config.HP_RATE, "kit price against the cheapest engine, not the fitted one")
 equal(kits[3].prices.USED, nil, "no used kits")
 equal(E.formatEngine("397 Pumped", 150.6, 100), "397 Pumped, 151 hp (listed 100 hp)", "a differing label is shown")
@@ -167,12 +169,18 @@ storeItem.configurations.motor = allEngines
 -- ==========================================================
 
 local kitOrder = {{componentId = "engineSwap:3", tier = "PREMIUM", count = 1}}
-local mixedOrder = {{componentId = "alternator", tier = "OEM", count = 2}, {componentId = "engineSwap:1", tier = "OEM", count = 2}}
+local partOrder = {{componentId = "alternator", tier = "OEM", count = 2}}
 local kitPrice = kits[3].prices.PREMIUM
-local mixedPrice = 2 * 900 + 2 * parts
-local _, _, mixedUnits, engineUnits = S.quoteOrder(tractor, mixedOrder)
-equal(mixedUnits, 4, "all items counted")
-equal(engineUnits, 2, "engine units counted apart")
+equal(select(4, S.quoteOrder(tractor, kitOrder)), true, "an engine order")
+equal(select(4, S.quoteOrder(tractor, partOrder)), false, "a parts order")
+for _, order in ipairs({{kitOrder[1], partOrder[1]}, {partOrder[1], kitOrder[1]}}) do
+    equal(select(2, S.quoteOrder(tractor, order)), S.ERRORS.ENGINE_SEPARATE, "engines and parts are ordered apart")
+    equal(select(2, S.purchase(tractor, order, 1)), S.ERRORS.ENGINE_SEPARATE, "the server refuses both together")
+end
+equal(#charges, 0, "nothing charged")
+equal(S.quoteOrder(tractor, {{componentId = "engineSwap:1", tier = "OEM", count = 1},
+    {componentId = "engineSwap:3", tier = "OEM", count = 1}}), kits[1].prices.OEM + kits[3].prices.OEM,
+    "several engines share an order")
 
 -- Loose pickup: each engine unit reserves a place for its own pallet.
 local reservedSpecs
@@ -190,60 +198,12 @@ equal(spawned[1].tier, "PREMIUM", "and the make")
 equal(#spawned[1].parts, 4, "and gets every engine part")
 equal(spawned[1].options.cost, kitPrice, "and carries its purchase cost")
 
--- Packed pickup: the parts share a pallet, each engine unit stands beside it.
-local packed, reservedPallets
-ADS_TriWallPallet = {
-    getStorageSlotCount = function() return 24 end,
-    reserveDeliveryPlaces = function(count)
-        reservedPallets = count
-        local spots = {}
-        for i = 1, count do spots[i] = {100 + i, 0, 0, 0} end
-        return spots, function() end
-    end,
-    deliverPartsServer = function(_, partList, spots, onPallet)
-        packed = {parts = partList, spots = spots}
-        onPallet(true)
-        for _, part in ipairs(partList) do part.spawn(spots[1]) end
-        return true
-    end
-}
-local delivery = {kind = S.DELIVERY.STORE, packaged = true}
-local fee = ADS_Config.TRIWALL_PALLET.PACKAGED_FEE
-equal(select(2, S.getOrderFees(delivery, tractor, 1, 1, 1)), 0, "an engine unit needs no packaging")
-equal(select(2, S.getOrderFees(delivery, tractor, 1, mixedUnits, engineUnits)), fee, "only the parts are packed")
-equal(S.getPackagedFee(26, 2), fee, "engine units take no room in a parts pallet")
-equal(S.getPackagedFee(25), 2 * fee, "plain orders as before")
-local report
+-- An engine unit is a pallet itself: a packed engine order is refused.
+local packedDelivery = {kind = S.DELIVERY.STORE, packaged = true}
 spawned, charges = {}, {}
-equal(S.purchase(tractor, mixedOrder, 1, mixedPrice + fee, nil, delivery, function(count, failed, refund)
-    report = {count = count, failed = failed, refund = refund}
-end), true, "packed order bought")
-equal(reservedPallets, 3, "a place for the parts pallet and one per engine unit")
-equal(#packed.parts, 2, "only the parts go into the pallet")
-local engineSpots = {}
-for _, item in ipairs(spawned) do
-    if item.engine ~= nil then engineSpots[#engineSpots + 1] = item.options.position[1] end
-end
-equal(table.concat(engineSpots, ","), "102,103", "engine units on places of their own")
--- One engine unit fails to load: its price comes back, nothing else.
-local failedOne = false
-for _, item in ipairs(spawned) do
-    local fails = item.engine ~= nil and not failedOne
-    failedOne = failedOne or fails
-    item.options.callback(not fails and {} or nil)
-end
-equal(report.failed, 1, "one unit reported missing")
-equal(report.refund, parts, "its price refunded")
-equal(charges[2], parts, "to the farm")
-
--- An order of engine units alone makes no parts pallet at all.
-packed, report, spawned, charges = nil, nil, {}, {}
-equal(S.purchase(tractor, kitOrder, 1, kitPrice, nil, delivery, function(count, failed) report = {count, failed} end),
-    true, "packed kit bought")
-equal(packed, nil, "no empty parts pallet")
-equal(reservedPallets, 1, "one place")
-spawned[1].options.callback({})
-equal(report[2], 0, "delivered")
+equal(select(2, S.purchase(tractor, kitOrder, 1, kitPrice, nil, packedDelivery)), S.ERRORS.DELIVERY_INVALID,
+    "no packed engines")
+equal(#charges + #spawned, 0, "neither charged nor delivered")
 
 -- Courier: a loose order with an engine unit looks for pallet-sized spots.
 CollisionFlag = {STATIC_OBJECT = 1, VEHICLE = 2}
