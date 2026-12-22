@@ -51,7 +51,7 @@
 -- sells one kit per swap target (ADS_PartsShop takes the entries from
 -- getKitEntries, on the client and again on the server). A kit is one engine
 -- unit on its own pallet (ADS_SparePartsBox, ENGINE_ID) with a record per
--- included part (ENGINE_SWAP.PARTS the vehicle has). Its price is
+-- included part (ENGINE_SWAP.PARTS that engine has). Its price is
 --   min(P + HP_RATE x extra hp, P + extra option price, vehicle price)
 -- with P = the parts' list prices x PARTS_DISCOUNT, all for the model at its
 -- default options, and hp and option price compared with the reference
@@ -59,9 +59,31 @@
 -- kits: without a vehicle the server can check neither the fitted
 -- transmission nor the hp.
 --
--- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change
--- and leaves the parts alone; ads_engineBox makes a unit of the fitted
--- engine. The swap procedure that installs a unit builds on this module.
+-- Swap order: the SWAP_ENGINE procedure of a workshop order (dealer, or an
+-- own workshop with the crane) fits a kit or a unit from storage. Its price
+-- is the kit price, the replacement labor of every part and the parts the
+-- vehicle needs in another size for that engine (getRequiredParts). When it
+-- completes, on the vehicle as it is:
+--   1. the old engine leaves as one used unit with its parts' records;
+--   2. the parts of the new engine are installed, engine oil and coolant are
+--      drained (a new engine comes empty);
+--   3. the required parts are replaced, each with its own log entry;
+--   4. the engine option is stored as pending (spec.pendingEngine).
+-- The order then runs to its end and is logged. Only afterwards the vehicle
+-- is reloaded with the pending option (updatePendingChanges), so the reload
+-- never carries a running order and a failed or interrupted reload repeats
+-- the reload alone, never the exchange of the parts. The pending option is
+-- saved with the vehicle. The same engine again needs no reload.
+--
+-- What follows the power of the new engine: the oil capacities, at no cost
+-- (levels are shares of the capacity, so the gearbox and hydraulic oil keep
+-- their fill, quality and condition), and the size grades of air filter and
+-- battery, which are replaced when the grade changes. The hydraulic pump and
+-- the steering stay as built (spec.hydraulicHp) until an engine needs another
+-- type of pump (ADS_Hydraulic.needsLargerPump), which is then replaced too.
+--
+-- Console: ads_engineChange changes the option and leaves the parts alone;
+-- ads_engineBox makes a unit of the fitted engine.
 
 ADS_EngineSwap = ADS_EngineSwap or {}
 
@@ -87,6 +109,17 @@ local HP_PER_KW = 1.36
 local LABEL_HP_TOLERANCE = 3
 -- An engine unit without it is not an engine (electric vehicles).
 local CORE_PART_ID = "cylinderPistonCranktrain"
+local TURBO_PART_ID = "turbocharger"
+-- Engines of two options closer than this (hp) are the same engine.
+local ENGINE_HP_TOLERANCE = 1
+-- Fluids that leave with the old engine.
+local ENGINE_FLUIDS = {"motorOil", "coolant"}
+-- A pending engine change is tried again after this time; a change that
+-- failed to load waits longer and is given up after MAX_LOAD_FAILURES until
+-- the savegame is loaded again.
+local PENDING_RETRY_MS = 1000
+local PENDING_FAILURE_RETRY_MS = 60000
+local MAX_LOAD_FAILURES = 3
 
 -- ==========================================================
 --                      ENGINE OPTIONS
@@ -336,6 +369,19 @@ function M.getEngineOptions(vehicle)
     return options
 end
 
+--- The options an engine swap can fit, in shop order, and the pricing
+--- reference among them.
+function M.getSwapTargets(vehicle)
+    local targets, reference = {}, nil
+    for _, option in ipairs(M.getEngineOptions(vehicle)) do
+        if option.isSwapTarget then
+            targets[#targets + 1] = option
+            reference = option.isReference and option or reference
+        end
+    end
+    return targets, reference
+end
+
 --- Whether the vehicle offers a choice of engine.
 function M.hasEngineOptions(vehicle)
     local items = getMotorConfigItems(vehicle)
@@ -355,11 +401,19 @@ function M.isEnabled()
 end
 
 --- Ids of the engine unit's parts the vehicle has, in ENGINE_SWAP.PARTS
---- order; empty for a vehicle without a combustion engine.
-function M.getSwapPartIds(vehicle)
+--- order; empty for a vehicle without a combustion engine. With an engine
+--- option: the parts it has with that engine, which only differ by the
+--- turbocharger.
+function M.getSwapPartIds(vehicle, option)
     local applicable = {}
     for _, definition in ipairs(ADS_Components.getApplicableComponents(vehicle)) do
         applicable[definition.id] = true
+    end
+    if option ~= nil then
+        local hasTurbo = ADS_VehicleProfile.getHasTurbochargerAtPower(vehicle, option.hp)
+        if hasTurbo ~= nil then
+            applicable[TURBO_PART_ID] = hasTurbo
+        end
     end
     local ids = {}
     if applicable[CORE_PART_ID] then
@@ -423,6 +477,11 @@ function M.getEngineIdentity(option)
     }
 end
 
+--- Id of the kit that fits an engine option, such as "engineSwap:3".
+function M.getKitId(option)
+    return M.KIT_ID_PREFIX .. M.getEngineIdentity(option).saveId
+end
+
 --- Parts menu entries of the kits sold for a vehicle, one per swap target
 --- (the fitted engine included). Same shape as the other ADS_PartsShop
 --- catalog entries, plus name, iconId, engine (identity), partIds and
@@ -432,22 +491,16 @@ function M.getKitEntries(vehicle, modelTarget, tiers)
     if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
         return entries
     end
-    local partIds = M.getSwapPartIds(vehicle)
-    if #partIds == 0 then
+    if #M.getSwapPartIds(vehicle) == 0 then
         return entries
     end
-    local options = M.getEngineOptions(vehicle)
-    local reference = nil
+    local options, reference = M.getSwapTargets(vehicle)
     for _, option in ipairs(options) do
-        if option.isReference then
-            reference = option
-        end
-    end
-    for _, option in ipairs(options) do
-        if option.isSwapTarget and reference ~= nil then
+        if reference ~= nil then
             local engine = M.getEngineIdentity(option)
+            local partIds = M.getSwapPartIds(vehicle, option)
             local entry = {
-                componentId = M.KIT_ID_PREFIX .. engine.saveId,
+                componentId = M.getKitId(option),
                 nameKey = "ads_engine_swap_kit",
                 name = string.format(g_i18n:getText("ads_engine_swap_kit"),
                     M.formatEngine(engine.name, option.hp, option.labelHp)),
@@ -502,6 +555,63 @@ end
 --                     ENGINE CHANGE (SERVER)
 -- ==========================================================
 
+local function findOption(options, saveId)
+    for _, option in ipairs(options) do
+        if M.getEngineIdentity(option).saveId == saveId then
+            return option
+        end
+    end
+    return nil
+end
+
+--- The swap target a kit id names and the pricing reference, or nil.
+function M.getKitOption(vehicle, kitId)
+    kitId = tostring(kitId or "")
+    if string.sub(kitId, 1, #M.KIT_ID_PREFIX) ~= M.KIT_ID_PREFIX then
+        return nil
+    end
+    local targets, reference = M.getSwapTargets(vehicle)
+    return findOption(targets, string.sub(kitId, #M.KIT_ID_PREFIX + 1)), reference
+end
+
+--- The swap target an engine unit (box state) fits: its own option, or the
+--- option with the same engine on the fitted transmission.
+function M.getUnitOption(vehicle, state)
+    local targets = M.getSwapTargets(vehicle)
+    local own = findOption(targets, state.motorConfigSaveId)
+    if own ~= nil or (tonumber(state.engineHp) or 0) <= 0 then
+        return own
+    end
+    for _, option in ipairs(targets) do
+        if option.hp ~= nil and math.abs(option.hp - state.engineHp) <= ENGINE_HP_TOLERANCE then
+            return option
+        end
+    end
+    return nil
+end
+
+--- Whether an engine unit fits the vehicle as the engine a kit id names.
+function M.isUnitForKit(vehicle, state, kitId)
+    if string.sub(tostring(kitId or ""), 1, #M.KIT_ID_PREFIX) ~= M.KIT_ID_PREFIX then
+        return false
+    end
+    local option = M.getUnitOption(vehicle, state)
+    return option ~= nil and M.getKitId(option) == kitId
+end
+
+--- Name of the engine a kit id stands for, such as "120 C, 117 hp"; the
+--- option may have left the swap targets since it was logged.
+function M.getKitEngineName(vehicle, kitId)
+    local saveId = string.sub(tostring(kitId or ""), #M.KIT_ID_PREFIX + 1)
+    local option = findOption(M.getEngineOptions(vehicle), saveId)
+    return option ~= nil and M.formatEngine(M.getEngineIdentity(option).name, option.hp, option.labelHp) or saveId
+end
+
+--- Name of the swap a kit id stands for, such as "Engine swap: 120 C, 117 hp".
+function M.getKitName(vehicle, kitId)
+    return string.format(g_i18n:getText("ads_engine_swap_kit"), M.getKitEngineName(vehicle, kitId))
+end
+
 -- The vehicle and everything attached to it, root first, as the native
 -- reload collects them. Returns nil and a reason when one of them is not
 -- saved with the savegame: it could not be loaded again.
@@ -525,6 +635,18 @@ local function collectReloadVehicles(vehicle, list, seen)
         end
     end
     return list
+end
+
+--- Why the vehicle cannot be reloaded now, or nil (both sides).
+function M.getReloadObstacle(vehicle)
+    if (vehicle.rootVehicle or vehicle) ~= vehicle then
+        return "notRootVehicle"
+    end
+    if vehicle.getIsAIActive ~= nil and vehicle:getIsAIActive() then
+        return "aiActive"
+    end
+    local _, reason = collectReloadVehicles(vehicle, {}, {})
+    return reason
 end
 
 local function getVehicleSystem()
@@ -563,14 +685,7 @@ function M.canChangeEngine(vehicle, configId)
     if vehicleSystem.isReloadRunning or vehicle.isReconfigurating then
         return false, "reloadRunning"
     end
-    local root = vehicle.rootVehicle or vehicle
-    if root ~= vehicle then
-        return false, "notRootVehicle"
-    end
-    if vehicle.getIsAIActive ~= nil and vehicle:getIsAIActive() then
-        return false, "aiActive"
-    end
-    local _, reason = collectReloadVehicles(vehicle, {}, {})
+    local reason = M.getReloadObstacle(vehicle)
     if reason ~= nil then
         return false, reason
     end
@@ -685,6 +800,420 @@ function M.changeEngine(vehicle, configId, callback)
         vehicleSystem:loadFromXMLFile(xmlFile, onLoaded, nil, nil, resetVehicles, keepPosition)
     end)
     return true
+end
+
+-- ----------------------------------------------------------
+--                      PENDING CHANGE
+-- ----------------------------------------------------------
+
+-- Vehicles whose fitted engine unit still waits for its engine option
+-- (spec.pendingEngine), with the time to the next try and the failures.
+local pendingChanges = setmetatable({}, {__mode = "k"})
+
+local function setPendingEngine(vehicle, saveId)
+    vehicle.spec_AdvancedDamageSystem.pendingEngine = saveId
+    pendingChanges[vehicle] = saveId ~= nil and {delay = 0, failures = 0} or nil
+end
+
+--- Save id of the engine option waiting for the reload, or nil (server).
+function M.getPendingEngine(vehicle)
+    local spec = vehicle ~= nil and vehicle.spec_AdvancedDamageSystem or nil
+    return spec ~= nil and spec.pendingEngine or nil
+end
+
+-- Reloads the vehicle with its pending option once no order runs on it.
+local function applyPendingEngine(vehicle, state)
+    local spec = vehicle.spec_AdvancedDamageSystem
+    local saveId = spec.pendingEngine
+    state.delay = PENDING_RETRY_MS
+    if ADS_Maintenance.isUnderService(vehicle) then
+        return
+    end
+    local option = findOption(M.getEngineOptions(vehicle), saveId)
+    if option == nil or option.isFitted then
+        if option == nil then
+            Logging.warning("ADS: '%s' no longer has the engine option '%s' of its engine swap.",
+                tostring(vehicle.configFileName), tostring(saveId))
+        end
+        setPendingEngine(vehicle, nil)
+        return
+    end
+    -- The reload saves at once: the new vehicle must not repeat the change,
+    -- the old one keeps it in case the load fails.
+    spec.pendingEngine = nil
+    local started, reason = M.changeEngine(vehicle, option.index, function(success)
+        if success then
+            return
+        end
+        state.failures = state.failures + 1
+        state.delay = PENDING_FAILURE_RETRY_MS
+        if state.failures < MAX_LOAD_FAILURES then
+            pendingChanges[vehicle] = state
+        else
+            Logging.error("ADS: The engine change of '%s' is given up until the savegame is loaded again.",
+                tostring(vehicle.configFileName))
+        end
+    end)
+    spec.pendingEngine = saveId
+    if started then
+        pendingChanges[vehicle] = nil
+    elseif state.reason ~= reason then
+        state.reason = reason
+        Logging.info("ADS: The engine change of '%s' waits (%s).", tostring(vehicle.configFileName), tostring(reason))
+    end
+end
+
+--- Server, every frame: idle unless an engine change is pending.
+function M.updatePendingChanges(dt)
+    if next(pendingChanges) == nil then
+        return
+    end
+    -- A failed start keeps its entry; entries are only cleared meanwhile.
+    for vehicle, state in pairs(pendingChanges) do
+        state.delay = state.delay - dt
+        if vehicle.isDeleted then
+            pendingChanges[vehicle] = nil
+        elseif state.delay <= 0 then
+            applyPendingEngine(vehicle, state)
+        end
+    end
+end
+
+-- ==========================================================
+--                       SWAP ORDER
+-- ==========================================================
+
+local SWAP_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
+
+-- Texts of getReloadObstacle and the vehicles whose engine is not the farm's.
+local function getVehicleRefusal(vehicle)
+    if ADS_Leasing.isLeasedVehicle(vehicle) or ADS_RepairContracts.isContractVehicle(vehicle) then
+        return "engineSwapNotOwned"
+    end
+    if M.getPendingEngine(vehicle) ~= nil then
+        return "engineSwapPending"
+    end
+    local obstacle = M.getReloadObstacle(vehicle)
+    if obstacle == "aiActive" then
+        return "engineSwapHelperActive"
+    elseif obstacle ~= nil then
+        return "engineSwapAttachments"
+    end
+    return nil
+end
+
+--- Parts outside the engine unit that the vehicle needs in another size for
+--- the engine option: {type, targetId, grade} with the procedure type that
+--- replaces the part.
+function M.getRequiredParts(vehicle, option)
+    local parts = {}
+    if option.isFitted then
+        return parts
+    end
+    local types = ADS_Maintenance.PROCEDURE_TYPES
+    for _, id in ipairs(ADS_VehicleProfile.GRADED_CONSUMABLES) do
+        local grade = ADS_VehicleProfile.getConsumableGradeAtPower(vehicle, id, option.hp)
+        if ADS_Consumables.isConsumableApplicable(vehicle, id)
+            and grade ~= ADS_VehicleProfile.getConsumableGrade(vehicle, id) then
+            parts[#parts + 1] = {type = types.REPLACE_CONSUMABLE, targetId = id, grade = grade}
+        end
+    end
+    if ADS_Hydraulic.needsLargerPump(vehicle, option.hp) then
+        parts[#parts + 1] = {type = types.REPLACE_COMPONENT, targetId = ADS_Hydraulic.PUMP_COMPONENT_ID}
+    end
+    return parts
+end
+
+--- Ids of every part a swap order replaces: the engine and the required parts.
+function M.getReplacedPartIds(vehicle, targetId)
+    local ids = {unpack(ADS_Config.ENGINE_SWAP.PARTS)}
+    local option = M.getKitOption(vehicle, targetId)
+    for _, part in ipairs(option ~= nil and M.getRequiredParts(vehicle, option) or {}) do
+        ids[#ids + 1] = part.targetId
+    end
+    return ids
+end
+
+-- Price of a required part; the workshop always supplies it new, in the make
+-- of the engine.
+local function getRequiredPartQuote(vehicle, part, partType, tier, ctx)
+    if part.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT then
+        return ADS_Maintenance.getComponentReplacementQuote(vehicle, part.targetId, partType, ctx)
+    end
+    return ADS_Maintenance.calculateConsumableProcedure(vehicle, part.type, part.targetId,
+        ADS_PartsShop.getConsumableQuality(tier), ctx, nil, part.grade)
+end
+
+--- Price of the swap: the engine unit (partPrice, waived for a unit from
+--- storage), the required parts and the labor of both. materialPrice holds
+--- only what shop supplies are charged on, as in an order for that part.
+function M.getSwapQuote(vehicle, kitId, partType, ctx)
+    local option, reference = M.getKitOption(vehicle, kitId)
+    local modelTarget = option ~= nil and ADS_PartsShop.getModelTarget(vehicle) or nil
+    local tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType)
+    if modelTarget == nil or tier == nil then
+        return nil, "engineSwapUnavailable"
+    end
+    local partIds = M.getSwapPartIds(vehicle, option)
+    local partPrice = M.getKitPrice(modelTarget, partIds, option, reference, tier)
+        * ADS_Workshop.getPartMultiplier(ctx, ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT)
+    local quote = {price = partPrice, materialPrice = 0, partPrice = partPrice,
+        laborPrice = 0, laborHours = 0, duration = 0}
+    local function addWork(work)
+        local materialPrice = work.materialPrice or 0
+        quote.price = quote.price + (work.partPrice or 0) + materialPrice + work.laborPrice
+        quote.materialPrice = quote.materialPrice + materialPrice
+        quote.laborPrice = quote.laborPrice + work.laborPrice
+        quote.laborHours = quote.laborHours + work.laborHours
+        quote.duration = quote.duration + work.duration
+    end
+    for _, id in ipairs(partIds) do
+        addWork(ADS_Maintenance.getComponentReplacementQuote(vehicle, id, partType, ctx, {partMultiplier = 0}))
+    end
+    for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
+        addWork(getRequiredPartQuote(vehicle, part, partType, tier, ctx))
+    end
+    return quote
+end
+
+-- Installs the parts of the new engine: all new, or as recorded in a used
+-- unit. A part the used unit lacks is missing afterwards.
+local function installEngineParts(vehicle, option, partType, unit, defectMultiplier)
+    local records = {}
+    for _, record in ipairs(unit ~= nil and unit.engineParts or {}) do
+        records[record.componentId] = record
+    end
+    local fitted = {}
+    for _, id in ipairs(M.getSwapPartIds(vehicle, option)) do
+        fitted[id] = true
+        ADS_Components.setComponentPresent(vehicle, id, true)
+        local record = records[id]
+        if record ~= nil then
+            local installed = vehicle:replaceADSComponent(id, AdvancedDamageSystem.PART_TYPES[record.tier], {
+                partState = {
+                    resource = record.resource,
+                    stress = record.stress,
+                    isUsed = unit.isUsed,
+                    defect = record.defect,
+                    defectRevealed = record.defectRevealed,
+                    breakdowns = record.breakdowns
+                },
+                defectMultiplier = defectMultiplier
+            })
+            if not installed then
+                return false
+            end
+        elseif unit ~= nil and unit.isUsed then
+            ADS_Components.dismantleComponent(vehicle, id)
+        elseif not vehicle:replaceADSComponent(id, partType, {defectMultiplier = defectMultiplier}) then
+            return false
+        end
+    end
+    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+        if not fitted[id] then
+            ADS_Components.dismantleComponent(vehicle, id)
+            ADS_Components.setComponentPresent(vehicle, id, false)
+        end
+    end
+    return true
+end
+
+-- Replaces a required part as a procedure of its own would: the old part is
+-- returned or sold, the step is logged and starts its warranty. A replaced
+-- pump is the size of the new engine.
+local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, defectMultiplier)
+    local isComponent = part.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
+    local step = {type = part.type, targetId = part.targetId}
+    if isComponent then
+        step.partType = partType
+    else
+        step.consumableQuality = ADS_PartsShop.getConsumableQuality(
+            ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, partType))
+    end
+    local removed = ADS_PlayerWorkshop.getRemovedProcedurePart(ctx, vehicle, workOrder, step)
+    ADS_Maintenance.collectResolvedBreakdownIds(vehicle, step)
+    local isReplaced
+    if isComponent then
+        isReplaced = vehicle:replaceADSComponent(part.targetId, partType, {defectMultiplier = defectMultiplier})
+    else
+        isReplaced = vehicle:replaceADSConsumable(part.targetId, step.consumableQuality)
+    end
+    if not isReplaced then
+        Logging.warning("ADS: The engine swap of '%s' could not replace '%s'.",
+            tostring(vehicle.configFileName), tostring(part.targetId))
+        return
+    end
+    if part.targetId == ADS_Hydraulic.PUMP_COMPONENT_ID then
+        vehicle.spec_AdvancedDamageSystem.hydraulicHp = nil
+    end
+    if removed ~= nil and not ADS_OwnWorkshop.sellRemovedPartServer(ctx, vehicle, step, removed) then
+        ADS_PlayerWorkshop.returnRemovedProcedurePart(vehicle, step, removed)
+    end
+    ADS_Maintenance.addProcedureLogEntry(vehicle, workOrder, step)
+    ADS_Workshop.emit(ADS_Workshop.EVENTS.PROCEDURE_COMPLETED, ctx, vehicle, workOrder, step)
+end
+
+local function drainEngineFluids(vehicle, ctx)
+    for _, fluidKey in ipairs(ENGINE_FLUIDS) do
+        local _, capacity, level = ADS_Consumables.getFluidRoomLiters(vehicle, fluidKey)
+        if ADS_Consumables.drainFluid(vehicle, fluidKey, nil, false) then
+            ADS_UsedFluids.disposeServiceFluidServer(vehicle, fluidKey, capacity * level, ctx)
+        end
+    end
+end
+
+-- The old engine is sold by the storekeeper when the workshop does so with
+-- removed parts, else it lies where the fitted unit was or beside the vehicle.
+local function returnOldEngine(vehicle, procedure, ctx, engine, parts, position)
+    local resource = 0
+    for _, part in ipairs(parts) do
+        resource = resource + part.resource / #parts
+    end
+    if ADS_OwnWorkshop.sellRemovedPartServer(ctx, vehicle, procedure, {
+        boxed = true, tier = parts[1].tier, state = {resource = resource}, engineParts = parts}) then
+        return
+    end
+    local spawned, message = ADS_SparePartsBox.spawnEngineBox(vehicle, engine, parts[1].tier, parts,
+        {isUsed = true, position = position})
+    if not spawned then
+        Logging.error("ADS: The removed engine of '%s' could not be placed: %s",
+            tostring(vehicle.configFileName), tostring(message))
+    end
+end
+
+local function applySwap(vehicle, workOrder, procedure, ctx)
+    local option = M.getKitOption(vehicle, procedure.targetId)
+    if option == nil then
+        return false
+    end
+    local unit, partCost, position
+    if ADS_PlayerWorkshop.procedureUsesPhysicalPart(ctx, vehicle, procedure) then
+        local tier
+        unit, tier, partCost = ADS_PlayerWorkshop.getProcedurePartState(vehicle, workOrder, procedure)
+        if unit == nil then
+            return false
+        end
+        procedure.partType = AdvancedDamageSystem.PART_TYPES[tier] or procedure.partType
+        local box = ADS_PlayerWorkshop.getProcedureBox(vehicle, workOrder, procedure)
+        position = {getWorldTranslation(box.rootNode)}
+    end
+
+    local oldEngine, oldParts = M.getFittedEngineUnit(vehicle)
+    ADS_Maintenance.collectResolvedBreakdownIds(vehicle, procedure)
+    local requiredParts = M.getRequiredParts(vehicle, option)
+    local defectMultiplier = ADS_Workshop.getInstallDefectMultiplier(
+        ctx, ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT)
+    if not installEngineParts(vehicle, option, procedure.partType, unit, defectMultiplier) then
+        return false
+    end
+    drainEngineFluids(vehicle, ctx)
+    if oldEngine ~= nil then
+        returnOldEngine(vehicle, procedure, ctx, oldEngine, oldParts, position)
+    end
+    if (tonumber(partCost) or 0) > 0 then
+        procedure.stockCost = math.max(tonumber(procedure.stockCost) or 0, 0) + partCost
+    end
+    if not option.isFitted then
+        local hydraulicHp = ADS_Hydraulic.getMachineHorsepower(vehicle)
+        vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp > 0 and hydraulicHp or nil
+        for _, part in ipairs(requiredParts) do
+            replaceRequiredPart(vehicle, workOrder, ctx, part, procedure.partType, defectMultiplier)
+        end
+        setPendingEngine(vehicle, M.getEngineIdentity(option).saveId)
+    end
+    return true
+end
+
+ADS_Maintenance.registerProcedureType(SWAP_ENGINE, {
+    -- Before every other work of the order: a fluid replacement or an
+    -- inspection in it then finds the new engine.
+    priority = 5,
+    getCategory = function(procedure)
+        return ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT
+    end,
+    normalize = function(procedure)
+        procedure.partType = procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM
+    end,
+    validate = function(vehicle, procedure, ctx)
+        if ADS_PlayerWorkshop.isSelfService(ctx) then
+            return false, "engineSwapWorkshopOnly"
+        end
+        if not M.isEnabled() or not M.hasEngineOptions(vehicle)
+            or M.getKitOption(vehicle, procedure.targetId) == nil or #M.getSwapPartIds(vehicle) == 0 then
+            return false, "engineSwapUnavailable"
+        end
+        local tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, procedure.partType)
+        if tier == nil or tier == "USED" then
+            return false, "invalidPartType"
+        end
+        local refusal = getVehicleRefusal(vehicle)
+        return refusal == nil, refusal
+    end,
+    getRequirements = function(vehicle, procedure)
+        return {
+            category = ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT,
+            tools = {ADS_Workshop.TOOLS.HEAVY_CRANE, ADS_Workshop.TOOLS.SCANNER},
+            serviceClass = "shop",
+            operation = "replacement",
+            parts = ADS_Maintenance.getProcedurePartRequirement(procedure),
+            trade = ADS_Workshop.TRADES.MECHANICAL,
+            features = {}
+        }
+    end,
+    quote = function(vehicle, procedure, ctx)
+        return M.getSwapQuote(vehicle, procedure.targetId, procedure.partType, ctx)
+    end,
+    apply = applySwap,
+    getLogServiceType = function(procedure)
+        return AdvancedDamageSystem.STATUS.REPAIR
+    end
+})
+
+-- ==========================================================
+--                   SAVEGAME AND NETWORK
+-- ==========================================================
+
+function M.registerSavegameSchema(schema, baseKey)
+    schema:register(XMLValueType.FLOAT, baseKey .. "#hydraulicHp",
+        "Power [hp] the hydraulic pump was built for, once an engine swap kept it")
+    schema:register(XMLValueType.STRING, baseKey .. "#pendingEngine",
+        "Save id of the engine option a finished engine swap still has to load")
+end
+
+function M.initializeState(vehicle)
+    local spec = vehicle.spec_AdvancedDamageSystem
+    spec.hydraulicHp = nil
+    spec.pendingEngine = nil
+end
+
+function M.saveState(vehicle, xmlFile, key)
+    local spec = vehicle.spec_AdvancedDamageSystem
+    if spec.hydraulicHp ~= nil then
+        xmlFile:setValue(key .. "#hydraulicHp", spec.hydraulicHp)
+    end
+    if spec.pendingEngine ~= nil then
+        xmlFile:setValue(key .. "#pendingEngine", spec.pendingEngine)
+    end
+end
+
+function M.loadState(vehicle, xmlFile, key)
+    local hydraulicHp = tonumber(xmlFile:getValue(key .. "#hydraulicHp"))
+    vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp ~= nil and hydraulicHp > 0 and hydraulicHp or nil
+    local pendingEngine = xmlFile:getValue(key .. "#pendingEngine")
+    if vehicle.isServer and pendingEngine ~= nil and pendingEngine ~= "" then
+        setPendingEngine(vehicle, pendingEngine)
+    end
+end
+
+-- A swap changes hydraulicHp only together with the engine option, so the
+-- reload brings it to the clients; the pending option stays on the server.
+function M.writeStream(vehicle, streamId)
+    streamWriteFloat32(streamId, vehicle.spec_AdvancedDamageSystem.hydraulicHp or 0)
+end
+
+function M.readStream(vehicle, streamId)
+    local hydraulicHp = streamReadFloat32(streamId)
+    vehicle.spec_AdvancedDamageSystem.hydraulicHp = hydraulicHp > 0 and hydraulicHp or nil
 end
 
 -- ==========================================================

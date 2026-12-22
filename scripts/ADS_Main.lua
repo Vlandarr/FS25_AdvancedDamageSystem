@@ -1309,7 +1309,10 @@ function M:update(dt)
     if g_server ~= nil and ADS_PlayerWorkshop ~= nil and ADS_PlayerWorkshop.updateServer ~= nil then
         ADS_PlayerWorkshop.updateServer(dt)
     end
-    if g_server ~= nil then ADS_FieldDrain.updateServer(dt) end
+    if g_server ~= nil then
+        ADS_FieldDrain.updateServer(dt)
+        ADS_EngineSwap.updatePendingChanges(dt)
+    end
     if g_client ~= nil then
         ADS_FieldDrain.updateClient(dt)
         ADS_FieldFilters.updateClient()

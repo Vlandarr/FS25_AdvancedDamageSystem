@@ -50,7 +50,8 @@
 -- initial stream, as a count and the records in order. The box's own
 -- resource, stress and defect flags summarize them: the mean resource, the
 -- highest stress, any defect. It matches no single component, so work orders
--- for one part never take it. Its body (enginePallet.xml) is the tri-wall
+-- for one part never take it; an engine swap order asks for its kit id
+-- (ADS_EngineSwap.isUnitForKit). Its body (enginePallet.xml) is the tri-wall
 -- pallet without storage: drawn unscaled (no sourceSize), with a label of a
 -- fixed width on each of its label nodes. It is moved by forks or a crane,
 -- never by hand, and no part storage takes it.
@@ -1131,8 +1132,6 @@ function M.isUsed(box)
         or (stress ~= nil and stress > 0)
 end
 
---- Whether a real box holds a part of the component for this vehicle's
---- model; tier (OEM, AFTERMARKET, PREMIUM, USED) is checked when given.
 -- A box kept in a tri-wall pallet is parked but can still serve a work
 -- order: the order takes it out of the pallet before reserving it
 -- (ADS_PlayerWorkshop only offers it within the pallet's supply radius).
@@ -1142,14 +1141,21 @@ local function isInPartsPallet(box)
     return container ~= nil and ADS_TriWallPallet ~= nil and ADS_TriWallPallet.isPallet(container)
 end
 
+--- Whether a real box holds a part of the component for this vehicle's
+--- model; tier (OEM, AFTERMARKET, PREMIUM, USED) is checked when given. An
+--- engine unit fits by its engine: componentId is then the kit id of an
+--- engine option (ADS_EngineSwap.KIT_ID_PREFIX).
 function M.isCompatible(box, vehicle, componentId, tier)
     local state = M.getState(box)
-    if state == nil or state.isPreview or state.componentId ~= componentId
+    if state == nil or state.isPreview or (not state.isEngine and state.componentId ~= componentId)
         or (M.isHeld(box) and not isInPartsPallet(box)) then
         return false
     end
     local modelKey = M.getVehicleModelKey(vehicle)
     if modelKey == "" or state.vehicleModel ~= modelKey then
+        return false
+    end
+    if state.isEngine and not ADS_EngineSwap.isUnitForKit(vehicle, state, componentId) then
         return false
     end
     return tier == nil or state.tier == string.upper(tier)

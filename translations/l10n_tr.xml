@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d bg"/>
         <text name="ads_engine_swap_hp_listed" text="(belirtilen %d bg)"/>
         <text name="ads_engine_swap_parts" text="Dahil parçalar"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Motor değişimi"/>
+        <text name="ads_ws_engine_swap_description" text="Motorun tamamını değiştirir.&#10;Motor yağı ve soğutma sıvısı olmadan gelir."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Bu motor için ayrıca gerekli: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="motor değişimi"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Bu motor araca takılamaz."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Motoru yalnızca bayi veya kendi atölyen değiştirebilir."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Yalnızca sana ait bir araca başka motor takılabilir."/>
+        <text name="ads_ws_error_engineSwapPending" text="Yeni motor takılıyor. Biraz bekle."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Aracı bir yardımcı kullanıyor. Önce onu durdur."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Motor değişiminden önce bağlı ekipmanları ayır."/>
         <text name="ads_spare_parts_sample" text="Numune"/>
         <text name="ads_parts_button" text="Parçalar"/>
         <text name="ads_parts_title" text="Yedek parçalar"/>

@@ -1139,8 +1139,12 @@ do
     near(masses[unit.components[1].node], 0.5, "half a tonne")
     equal(ADS_SparePartsBox.isEngineBox(unit), true, "recognized as an engine unit")
     equal(ADS_SparePartsBox.isGrippable(unit), false, "nobody carries an engine")
+    ADS_EngineSwap.isUnitForKit = function(_, state, kitId) return kitId == "engineSwap:" .. state.motorConfigSaveId end
     equal(ADS_SparePartsBox.isCompatible(unit, server, "cylinderPistonCranktrain"), false,
         "an order for one part never takes the unit")
+    equal(ADS_SparePartsBox.isCompatible(unit, server, "engineSwap:3", "PREMIUM"), true, "a swap order takes its engine")
+    equal(ADS_SparePartsBox.isCompatible(unit, server, "engineSwap:3", "OEM"), false, "of the ordered make")
+    equal(ADS_SparePartsBox.isCompatible(unit, server, "engineSwap:2"), false, "and no other engine")
     equal(ADS_SparePartsBox.getName(unit), "Engine: Farmall 120 C, 117 hp", "named after its engine")
 
     local values = {}

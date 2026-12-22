@@ -2230,7 +2230,8 @@ function M.getPartsSaleBonus(record, farmId)
         M.getStaffLevel(record, M.ROLES.STOREKEEPER, farmId), 0)) or 0, 0)
 end
 
---- Server: sell only the old part of a successful staff replacement. A
+--- Server: sell only the old part of a successful staff replacement, or the
+--- old engine of a swap (removed.engineParts). A
 --- failed credit falls back to the physical return, never losing the part.
 function M.sellRemovedPartServer(ctx, vehicle, procedure, removed)
     if ctx ~= nil and ctx.guestService then return false end
@@ -2247,7 +2248,13 @@ function M.sellRemovedPartServer(ctx, vehicle, procedure, removed)
         or state.health or (1 - (tonumber(state.clogging) or 0))
     local target = ADS_PartsShop.getModelTarget(vehicle)
     if removed.boxed and target == nil then return false end
-    local info = ADS_PartsShop.getPartResaleInfo(target, procedure.targetId, tier, resource, state.grade)
+    local info
+    if removed.engineParts ~= nil then
+        info = ADS_PartsShop.getEngineResaleInfo(target, {componentId = procedure.targetId,
+            tier = tier, resource = resource, engineParts = removed.engineParts})
+    else
+        info = ADS_PartsShop.getPartResaleInfo(target, procedure.targetId, tier, resource, state.grade)
+    end
     if info == nil then return false end
     local amount = math.floor(info.value * (1 + M.getPartsSaleBonus(record, ctx.farmId)) + 0.5)
     return amount == 0 or ADS_Workshop.changeFarmBalance(vehicle:getOwnerFarmId(), amount,

@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d k"/>
         <text name="ads_engine_swap_hp_listed" text="(uvedeno %d k)"/>
         <text name="ads_engine_swap_parts" text="Zahrnuté díly"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Výměna motoru"/>
+        <text name="ads_ws_engine_swap_description" text="Vymění celý motor.&#10;Dodává se bez motorového oleje a chladicí kapaliny."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Tento motor dále potřebuje: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="výměna motoru"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Tento motor nelze do vozidla namontovat."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Motor může vyměnit jen prodejce nebo vlastní dílna."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Jiný motor může dostat jen vozidlo, které vlastníš."/>
+        <text name="ads_ws_error_engineSwapPending" text="Nový motor se právě montuje. Chvíli počkej."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Vozidlo řídí pomocník. Nejdřív ho zastav."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Před výměnou motoru odpoj připojené stroje."/>
         <text name="ads_spare_parts_sample" text="Ukázka"/>
         <text name="ads_parts_button" text="Díly"/>
         <text name="ads_parts_title" text="Náhradní díly"/>

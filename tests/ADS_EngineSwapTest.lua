@@ -127,6 +127,7 @@ local function makeVehicle(uniqueId, options)
     return vehicle
 end
 
+ADS_Maintenance = {PROCEDURE_TYPES = {}, registerProcedureType = function() end}
 dofile("scripts/core/ADS_EngineSwap.lua")
 local M = ADS_EngineSwap
 

@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d к.с."/>
         <text name="ads_engine_swap_hp_listed" text="(заявлено %d к.с.)"/>
         <text name="ads_engine_swap_parts" text="Деталей у комплекті"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Заміна двигуна"/>
+        <text name="ads_ws_engine_swap_description" text="Замінює двигун повністю.&#10;Постачається без моторної оливи та охолоджувальної рідини."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Цьому двигуну також потрібні: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="заміна двигуна"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Цей двигун не можна встановити на техніку."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Замінити двигун може лише дилер або власна майстерня."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Інший двигун можна встановити лише на власну техніку."/>
+        <text name="ads_ws_error_engineSwapPending" text="Новий двигун встановлюється. Зачекайте трохи."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Технікою керує помічник. Спершу зупиніть його."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Від'єднайте приєднане обладнання перед заміною двигуна."/>
         <text name="ads_spare_parts_sample" text="Зразок"/>
         <text name="ads_parts_button" text="Запчастини"/>
         <text name="ads_parts_title" text="Запчастини"/>

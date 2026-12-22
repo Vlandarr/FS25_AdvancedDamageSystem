@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d PS"/>
         <text name="ads_engine_swap_hp_listed" text="(angegeben %d PS)"/>
         <text name="ads_engine_swap_parts" text="Enthaltene Teile"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Motortausch"/>
+        <text name="ads_ws_engine_swap_description" text="Ersetzt den kompletten Motor.&#10;Kommt ohne Motoröl und Kühlmittel."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Dieser Motor braucht außerdem: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="Motortausch"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Dieser Motor passt nicht in das Fahrzeug."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Nur der Händler oder die eigene Werkstatt kann einen Motor tauschen."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Nur ein eigenes Fahrzeug kann einen anderen Motor bekommen."/>
+        <text name="ads_ws_error_engineSwapPending" text="Der neue Motor wird gerade eingebaut. Einen Moment warten."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Ein Helfer fährt das Fahrzeug. Zuerst den Helfer anhalten."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Vor dem Motortausch die angehängten Geräte abkuppeln."/>
         <text name="ads_spare_parts_sample" text="Ausstellungsmuster"/>
         <text name="ads_parts_button" text="Ersatzteile"/>
         <text name="ads_parts_title" text="Ersatzteile"/>

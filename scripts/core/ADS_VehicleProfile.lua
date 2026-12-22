@@ -1963,8 +1963,7 @@ local function resolveGradeFromStoreCategories(capabilities, config)
     return nil
 end
 
-local function resolveTractorGradeByPower(vehicle, config)
-    local horsepower = resolveHorsepower(vehicle)
+local function resolveTractorGradeByPower(horsepower, config)
     if horsepower == nil then
         return nil
     end
@@ -1998,7 +1997,7 @@ local function resolveVehicleConsumableGrade(vehicle)
 
     local tractorTypes = config.TRACTOR_TYPES or {}
     if tractorTypes[resolvedType] == true or tractorTypes[baseType] == true then
-        grade = resolveTractorGradeByPower(vehicle, config)
+        grade = resolveTractorGradeByPower(resolveHorsepower(vehicle), config)
         if grade ~= nil then
             return grade, "tractorPower"
         end
@@ -2050,6 +2049,17 @@ function M.getConsumableGrade(vehicle, consumableKey)
     local grades = spec ~= nil and spec.consumableGrades or nil
     return M.normalizeConsumableGrade(grades ~= nil and grades[consumableKey])
         or getDefaultConsumableGrade()
+end
+
+--- Size grade the consumable would have with an engine of this power: the
+--- present grade unless the engine power decides it.
+function M.getConsumableGradeAtPower(vehicle, consumableKey, horsepower)
+    local profile = getProfile(vehicle)
+    local sources = profile ~= nil and profile.consumableGradeSources or nil
+    if horsepower ~= nil and sources ~= nil and sources[consumableKey] == "tractorPower" then
+        return resolveTractorGradeByPower(horsepower, getConsumableGradeConfig())
+    end
+    return M.getConsumableGrade(vehicle, consumableKey)
 end
 
 function M.isGradedConsumable(consumableKey)
@@ -2136,6 +2146,17 @@ function M.detectHasTurbocharger(vehicle, capabilities)
     end
 
     return M.resolveFeature(vehicle, "engine.turbocharger", true, "typeAndPower")
+end
+
+--- Whether the vehicle would have a turbocharger with an engine of this power;
+--- nil when the engine power does not decide it (detectHasTurbocharger).
+function M.getHasTurbochargerAtPower(vehicle, horsepower)
+    local capabilities = AdvancedDamageSystem.getVehicleCapabilities(vehicle) or {}
+    local source = capabilities.hasTurbochargerSource
+    if horsepower == nil or (source ~= "power" and source ~= "typeAndPower") then
+        return nil
+    end
+    return horsepower >= (tonumber(ADS_Config.COMPONENTS.TURBOCHARGER.MIN_ENGINE_POWER_HP) or 0)
 end
 
 -- ==========================================================

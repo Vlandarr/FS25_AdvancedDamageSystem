@@ -15,6 +15,9 @@
 -- Tool icons take precedence over the enclosing action card's help.
 -- Tuning keeps one card per upgrade. Its status and title describe the equipment,
 -- while the button, quote, tooltip and order use the currently available action.
+-- The engine swap section has one card per engine the vehicle can take, the
+-- fitted one included. Adding a swap also adds the oil and coolant it needs. The
+-- window closes when the finished swap reloads its vehicle.
 ADS_WorkshopDialog = {}
 ADS_WorkshopDialog.INSTANCE = nil
 
@@ -403,7 +406,8 @@ local function getWorkSourceLabel(procedureType)
         return getLocalizedText("ads_ws_work_fasteners_tightened", "Tightened")
     elseif procedureType == procedureTypes.REPAIR_COMPONENT then
         return getLocalizedText("ads_ws_work_component_repaired", "Repaired")
-    elseif procedureType == procedureTypes.REPLACE_COMPONENT then
+    elseif procedureType == procedureTypes.REPLACE_COMPONENT
+        or procedureType == procedureTypes.SWAP_ENGINE then
         return getLocalizedText("ads_ws_work_component_replaced", "Replaced")
     elseif procedureType == procedureTypes.DISMANTLE_COMPONENT then
         return getLocalizedText("ads_ws_work_component_dismantled", "Dismantled")
@@ -931,7 +935,7 @@ end
 
 local function getItemDescriptor(item, quality)
     return {type = item.procedureType, targetId = item.targetId, attachmentId = item.attachmentId,
-        partType = item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
+        partType = item.qualityType == QUALITY_TYPE_COMPONENT
             and (quality or item.partType) or item.partType,
         consumableQuality = item.qualityType == QUALITY_TYPE_CONSUMABLE
             and (quality or item.consumableQuality) or item.consumableQuality}
@@ -977,11 +981,13 @@ local function getItemQualityOptions(self, item)
 end
 
 -- Catalog and cart use the same quality: a wishlist never silently switches
--- to another tier when stock changes.
-local function quoteDialogProcedure(self, descriptor, ctx)
+-- to another tier when stock changes. itemId (optional): the order item of a
+-- provider; the rows of the maintenance and repair pages derive it.
+local function quoteDialogProcedure(self, descriptor, ctx, itemId)
     if usesNearbyParts(self) and ADS_Maintenance.getProcedurePartRequirement(descriptor) ~= nil then
         local component = descriptor.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
-        local item = {id = (component and "component_" or "consumable_")
+            or descriptor.type == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
+        local item = {id = itemId or (component and "component_" or "consumable_")
                 .. tostring(descriptor.targetId)
                 .. (descriptor.attachmentId ~= nil and "@" .. descriptor.attachmentId or "") .. "_replace",
             procedureType = descriptor.type, targetId = descriptor.targetId,
@@ -1667,7 +1673,9 @@ end
 --- getItems(dialog, vehicle, ctx) returns item tables:
 ---   {type, targetId, partType?, consumableQuality?,        -- descriptor
 ---    nameKey?, name?, icon?, iconDirectory?, qualityType?, -- presentation
----    descriptionKey?, description?}
+---    descriptionKey?, description?,
+---    title?, isInstalled?}   -- card title when it differs from the order
+---                            -- item name, and the "Installed" marking
 --- The dialog prices, times and gates every item through
 --- ADS_Maintenance.quoteProcedure, so a provider never calculates prices,
 --- hours or availability. An item is identified by its provider id, type and
@@ -1728,7 +1736,7 @@ local function registerProviderOrderItems(self)
                         targetId = item.targetId,
                         partType = item.partType,
                         consumableQuality = item.consumableQuality
-                    }, workshopContext)
+                    }, workshopContext, itemId)
                     local name = getLocalizedText(item.nameKey, item.name)
                     registerOrderItem({
                         id = itemId,
@@ -1747,11 +1755,12 @@ local function registerProviderOrderItems(self)
                     self.providerCards[#self.providerCards + 1] = {
                         itemId = itemId,
                         sectionId = provider.sectionId,
-                        title = name,
+                        title = item.title or name,
                         icon = item.icon,
                         iconDirectory = item.iconDirectory,
                         descriptionKey = item.descriptionKey,
-                        description = item.description or ""
+                        description = item.description or "",
+                        isInstalled = item.isInstalled == true
                     }
                 end
             end
@@ -1763,6 +1772,7 @@ end
 -- to three cards, so the whole page scrolls instead of squeezing the content.
 local ADDITIONAL_WORK_SECTIONS = {
     {id = "engine", titleKey = "ads_ws_additional_section_engine", fallback = "Engine tuning"},
+    {id = "engineSwap", titleKey = "ads_ws_additional_section_engine_swap", fallback = "Engine swap"},
     {id = "transmission", titleKey = "ads_ws_additional_section_transmission", fallback = "Transmission tuning"},
     {id = "body", titleKey = "ads_ws_additional_section_body", fallback = "Body works"},
     {id = "upgrades", titleKey = "ads_ws_additional_section_upgrades", fallback = "Upgrades"}
@@ -1870,6 +1880,10 @@ local function getProcedureStatusPresentation(procedureType)
                 key = "ads_ws_progress_action_replace_component",
                 fallback = "component replacement"
             },
+            [procedureTypes.SWAP_ENGINE] = {
+                key = "ads_ws_progress_action_swap_engine",
+                fallback = "engine swap"
+            },
             [procedureTypes.DISMANTLE_COMPONENT] = {
                 key = "ads_ws_progress_action_dismantle_component",
                 fallback = "component dismantling"
@@ -1935,6 +1949,9 @@ local function getProcedureTargetName(procedure, vehicle)
     if additionalWork ~= nil then
         return getLocalizedText(additionalWork.nameKey, additionalWork.name)
     end
+    if procedure.type == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+        return ADS_EngineSwap.getKitEngineName(vehicle, procedure.targetId)
+    end
     return tostring(procedure.targetId)
 end
 
@@ -1951,6 +1968,116 @@ local function getProcedureOperationText(procedure, vehicle)
         or tostring(procedure.type or "-")
     local target = getProcedureTargetName(procedure, vehicle)
     return target ~= nil and string.format("%s — %s", action, target) or action
+end
+
+-- ==========================================================
+--                         ENGINE SWAP
+-- ==========================================================
+
+do
+    -- A new engine comes empty: these items join the order together with a swap.
+    local ENGINE_SWAP_FLUID_ITEMS = {"consumable_motorOil_replace", "consumable_coolant_replace"}
+
+    local function getEngineSwapDescription(vehicle, option)
+        local lines = {
+            ADS_EngineSwap.formatEngine(option.name, option.hp, option.labelHp),
+            getLocalizedText("ads_ws_engine_swap_description",
+                "Replaces the complete engine.\nComes without engine oil and coolant.")
+        }
+        local names = {}
+        for _, part in ipairs(ADS_EngineSwap.getRequiredParts(vehicle, option)) do
+            names[#names + 1] = getProcedureTargetName(part, vehicle)
+        end
+        if #names > 0 then
+            lines[#lines + 1] = string.format(getLocalizedText("ads_ws_engine_swap_required_parts",
+                "This engine also needs: %s"), table.concat(names, ", "))
+        end
+        return table.concat(lines, "\n")
+    end
+
+    ADS_WorkshopDialog.registerOrderItemProvider("engineSwap", {
+        sectionId = "engineSwap",
+        getItems = function(self, vehicle)
+            local items = {}
+            if ADS_EngineSwap == nil or not ADS_EngineSwap.isEnabled() or not ADS_EngineSwap.hasEngineOptions(vehicle)
+                or #ADS_EngineSwap.getSwapPartIds(vehicle) == 0 then
+                return items
+            end
+            for _, option in ipairs(ADS_EngineSwap.getSwapTargets(vehicle)) do
+                local kitId = ADS_EngineSwap.getKitId(option)
+                items[#items + 1] = {
+                    type = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE,
+                    targetId = kitId,
+                    partType = self.defaultComponentQuality,
+                    qualityType = QUALITY_TYPE_COMPONENT,
+                    name = ADS_EngineSwap.getKitName(vehicle, kitId),
+                    title = option.name,
+                    icon = "workshop_performance_engine_power.dds",
+                    iconDirectory = WORKSHOP_ICON_DIRECTORY,
+                    description = getEngineSwapDescription(vehicle, option),
+                    isInstalled = option.isFitted
+                }
+            end
+            return items
+        end
+    })
+
+    local function addExclusivePair(firstId, secondId)
+        for actionId, otherId in pairs({[firstId] = secondId, [secondId] = firstId}) do
+            EXCLUSIVE_ACTIONS[actionId] = EXCLUSIVE_ACTIONS[actionId] or {}
+            table.insert(EXCLUSIVE_ACTIONS[actionId], otherId)
+        end
+    end
+
+    -- Order positions that cannot go together with an engine swap, from the
+    -- conflict rules of the work order.
+    function ADS_WorkshopDialog:registerEngineSwapConflicts()
+        local swapType = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
+        for index, swap in ipairs(ORDER_ITEMS) do
+            if swap.procedureType == swapType then
+                local procedure = getItemDescriptor(swap)
+                for otherIndex, other in ipairs(ORDER_ITEMS) do
+                    if (other.procedureType ~= swapType or otherIndex > index) and other.procedureType ~= nil then
+                        local work = getItemDescriptor(other)
+                        if ADS_Maintenance.isComponentWorkConflict(self.vehicle, work, procedure)
+                            or ADS_Maintenance.isEngineSwapTopUp(work, procedure) then
+                            addExclusivePair(swap.id, other.id)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    function ADS_WorkshopDialog:selectEngineSwapFluids()
+        self.engineSwapFluids = self.engineSwapFluids or {}
+        for _, id in ipairs(ENGINE_SWAP_FLUID_ITEMS) do
+            local item = ORDER_ITEM_BY_ID[id]
+            if item ~= nil and item.disabled ~= true and self.orderSelection[id] ~= true then
+                self.orderSelection[id] = true
+                self.orderQualityById[id] = getOrderItemQuality(self, item)
+                self.engineSwapFluids[id] = true
+            end
+        end
+    end
+
+    -- The fluids a swap brought into the order leave it with the swap.
+    function ADS_WorkshopDialog:releaseEngineSwapFluids()
+        if self.engineSwapFluids == nil then
+            return
+        end
+        for _, item in ipairs(ORDER_ITEMS) do
+            if item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE
+                and self.orderSelection[item.id] == true then
+                return
+            end
+        end
+        for id in pairs(self.engineSwapFluids) do
+            self.orderSelection[id] = false
+            self.orderQualityById[id] = nil
+        end
+        self.engineSwapFluids = nil
+    end
 end
 
 local function getWorkshopPausedStatusTexts(self)
@@ -3380,6 +3507,7 @@ function ADS_WorkshopDialog:buildServiceData()
     else
         local actions = registerAdditionalWorkOrderItems(self)
         registerProviderOrderItems(self)
+        self:registerEngineSwapConflicts()
         self.additionalWorkSections = buildAdditionalWorkSections(self, actions)
     end
 
@@ -4471,6 +4599,12 @@ local function populateAdditionalWorkSlot(self, cell, slotIndex, row)
         and ADS_Maintenance.getAdditionalWorkUnavailableReason ~= nil then
         unavailableReason, unavailableArgs =
             ADS_Maintenance.getAdditionalWorkUnavailableReason(self.vehicle, definition.id)
+    elseif definition == nil and item ~= nil then
+        -- What the workshop lacks is worded below (getWorkshopBlockReason).
+        local quote = getOrderItemQuote(self, item, getOrderItemQuality(self, item))
+        if quote ~= nil and not quote.allowed and quote.blockedByWorkshop ~= true then
+            unavailableReason, unavailableArgs = quote.reason, quote.reasonArgs
+        end
     end
     local active = (unavailableReason ~= nil and ADS_Maintenance.isAdditionalWorkInstalledReason(unavailableReason))
         or (definition ~= nil and ADS_Maintenance ~= nil
@@ -4494,7 +4628,7 @@ local function populateAdditionalWorkSlot(self, cell, slotIndex, row)
         and ADS_Maintenance.getAdditionalWorkDefinition(definition.baseId) or nil
     local switchedOff = base ~= nil and definition.operation == "enable"
     local installedOnly = active and not selected
-    local marked = active or selected or (base ~= nil and not switchedOff)
+    local marked = active or selected or card.isInstalled or (base ~= nil and not switchedOff)
     local frame = cell:getAttribute(prefix .. (marked and "InstalledFrame" or "Border"))
     local banner = cell:getAttribute(prefix .. "Banner")
     if banner ~= nil and frame ~= nil then
@@ -4508,7 +4642,7 @@ local function populateAdditionalWorkSlot(self, cell, slotIndex, row)
     if status ~= nil then
         status:setText(selected and getLocalizedText("ads_ws_additional_in_order", "In order")
             or switchedOff and getLocalizedText("ads_ws_additional_disabled", "Disabled")
-            or ((active or base ~= nil) and getLocalizedText("ads_ws_additional_installed", "Installed")
+            or ((active or base ~= nil or card.isInstalled) and getLocalizedText("ads_ws_additional_installed", "Installed")
             or getLocalizedText("ads_ws_additional_not_installed", "Not installed")))
         setAdditionalCardTextColor(status, {1, 1, 1, 1})
     end
@@ -6038,6 +6172,11 @@ end
 
 function ADS_WorkshopDialog:update(dt)
     ADS_WorkshopDialog:superClass().update(self, dt)
+    -- A finished engine swap reloads the vehicle, and it may be sold elsewhere.
+    if self.vehicle ~= nil and self.vehicle.isDeleted then
+        self:onClickBack()
+        return
+    end
     ADS_VehicleSummaryTooltip.update(self, dt)
     self:updateWorkshopEquipmentTooltip(dt)
     self:updateConsumableTooltip(dt)
@@ -6323,6 +6462,10 @@ function ADS_WorkshopDialog:onClickAdditionalWork(button)
         return
     end
     self.orderSelection[itemId] = selected
+    self.orderQualityById[itemId] = selected and getOrderItemQuality(self, item) or nil
+    if selected and item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
+        self:selectEngineSwapFluids()
+    end
 
     self:syncOrderControls()
     self:refreshOrderSummary()
@@ -6414,6 +6557,7 @@ local function getPriceLineRows(self, item, aggregate)
 end
 
 function ADS_WorkshopDialog:syncOrderControls()
+    self:releaseEngineSwapFluids()
     self.orderListItems = {}
     self.orderPartsById = {}
     self.orderStockById = {}

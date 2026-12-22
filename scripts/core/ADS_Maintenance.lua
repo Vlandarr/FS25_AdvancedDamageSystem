@@ -199,7 +199,10 @@ M.PROCEDURE_TYPES = {
     REPAINT = "repaint",
     ADDITIONAL_WORK = "additionalWork",
     -- Registered by scripts/core/workshop/ADS_MobileWorkshop.lua.
-    QUICK_FIX_COMPONENT = "quickFixComponent"
+    QUICK_FIX_COMPONENT = "quickFixComponent",
+    -- Registered by scripts/core/ADS_EngineSwap.lua; targetId is the kit id
+    -- of the engine option.
+    SWAP_ENGINE = "swapEngine"
 }
 
 M.ORDER_CHARGE_LOG_PROCEDURE_TYPE = "orderCharges"
@@ -2411,11 +2414,11 @@ end
 
 -- Fixed-size parts (air filter, battery): the price is set per size grade and
 -- quality tier and does not depend on the vehicle price.
-local function getGradedQuote(vehicle, procedureType, targetId, quality, definition)
+local function getGradedQuote(vehicle, procedureType, targetId, quality, definition, grade)
     if procedureType ~= M.PROCEDURE_TYPES.REPLACE_CONSUMABLE then
         return nil
     end
-    local grade = normalizeGrade(definition, getVehicleConsumableGrade(vehicle, targetId))
+    grade = normalizeGrade(definition, grade or getVehicleConsumableGrade(vehicle, targetId))
     local materialPrice = getGradedMaterialPrice(definition, grade, quality)
     return materialPrice,
         AdvancedDamageSystem.sanitizeNumber(
@@ -2596,7 +2599,9 @@ function M.getComponentProcedureTarget(vehicle, procedure)
     end
 end
 
-function M.calculateConsumableProcedure(vehicle, procedureType, targetId, quality, workshopType, lubricationTarget)
+--- requestedGrade (optional): size grade of a fixed-size part the vehicle
+--- does not have yet (an engine swap), instead of the vehicle's own.
+function M.calculateConsumableProcedure(vehicle, procedureType, targetId, quality, workshopType, lubricationTarget, requestedGrade)
     local config = getConsumablePricingConfig()
     local ctx = ADS_Workshop.resolveContext(workshopType, vehicle)
     local categories = ADS_Workshop.WORK_CATEGORIES
@@ -2638,7 +2643,8 @@ function M.calculateConsumableProcedure(vehicle, procedureType, targetId, qualit
                 procedureType,
                 targetId,
                 quality,
-                gradedDefinition
+                gradedDefinition,
+                requestedGrade
             )
         else
             definition = config.LUBRICATION[targetId]
@@ -3434,32 +3440,72 @@ local function isExclusiveComponentWork(procedureType)
         or procedureType == M.PROCEDURE_TYPES.QUICK_FIX_COMPONENT
 end
 
--- A tuning order may replace the same drive listed in the repair tab.
-local function getComponentWorkTarget(procedure)
-    if procedure.type == M.PROCEDURE_TYPES.ADDITIONAL_WORK then
-        local work = M.getAdditionalWorkDefinition(procedure.targetId)
-        return work ~= nil and work.replacesComponent or nil, true
-    elseif procedure.type == M.PROCEDURE_TYPES.REPAIR_COMPONENT then
-        return procedure.targetId, false
-    elseif isExclusiveComponentWork(procedure.type) then
-        return procedure.targetId, true
+--- Component ids that a procedure (or its log entry) fits anew, or nil for a
+--- procedure that fits none. An engine swap lists every part of an engine
+--- unit; a vehicle may lack some of them.
+function M.getFittedComponentIds(procedureType, targetId)
+    if procedureType == M.PROCEDURE_TYPES.REPLACE_COMPONENT
+        or procedureType == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
+        return {targetId}
+    elseif procedureType == M.PROCEDURE_TYPES.SWAP_ENGINE then
+        return ADS_Config.ENGINE_SWAP.PARTS
     end
+    return nil
 end
 
-local function hasComponentReplacementConflict(workOrder, procedure)
-    local component, exclusive = getComponentWorkTarget(procedure)
-    if component == nil then return false end
-    for _, existing in ipairs(workOrder.procedures or {}) do
-        local other, otherExclusive = getComponentWorkTarget(existing)
-        if other == component and existing.attachmentId == procedure.attachmentId
-            and (exclusive or otherExclusive) then
-            return true
+-- A tuning order may replace the same drive listed in the repair tab, an
+-- engine swap also replaces the parts the vehicle needs in another size.
+local function getComponentWorkTargets(vehicle, procedure)
+    if procedure.type == M.PROCEDURE_TYPES.ADDITIONAL_WORK then
+        local work = M.getAdditionalWorkDefinition(procedure.targetId)
+        return {work ~= nil and work.replacesComponent or nil}, true
+    elseif procedure.type == M.PROCEDURE_TYPES.REPAIR_COMPONENT then
+        return {procedure.targetId}, false
+    elseif isExclusiveComponentWork(procedure.type)
+        or procedure.type == M.PROCEDURE_TYPES.REPLACE_CONSUMABLE then
+        return {procedure.targetId}, true
+    elseif procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE then
+        return ADS_EngineSwap.getReplacedPartIds(vehicle, procedure.targetId), true
+    end
+    return M.getFittedComponentIds(procedure.type, procedure.targetId) or {}, true
+end
+
+--- Whether two procedures of the vehicle work on the same part in ways that
+--- exclude each other in one order.
+function M.isComponentWorkConflict(vehicle, first, second)
+    if first.attachmentId ~= second.attachmentId then return false end
+    local targets, exclusive = getComponentWorkTargets(vehicle, first)
+    if #targets == 0 then return false end
+    local others, otherExclusive = getComponentWorkTargets(vehicle, second)
+    if not exclusive and not otherExclusive then return false end
+    for _, component in ipairs(targets) do
+        for _, other in ipairs(others) do
+            if component == other then return true end
         end
     end
     return false
 end
 
+local function hasComponentReplacementConflict(vehicle, workOrder, procedure)
+    for _, existing in ipairs(workOrder.procedures or {}) do
+        if M.isComponentWorkConflict(vehicle, existing, procedure) then return true end
+    end
+    return false
+end
+
+--- Whether an order would fill up a fluid that its engine swap drains: the
+--- top-up is quoted for the level before the swap. A replacement refills it.
+function M.isEngineSwapTopUp(first, second)
+    local types = M.PROCEDURE_TYPES
+    local topUp = first.type == types.TOP_UP_FLUID and second.type == types.SWAP_ENGINE and first
+        or second.type == types.TOP_UP_FLUID and first.type == types.SWAP_ENGINE and second or nil
+    return topUp ~= nil and (topUp.targetId == "motorOil" or topUp.targetId == "coolant")
+end
+
 local function hasFluidProcedureConflict(workOrder, procedure)
+    for _, existing in ipairs(workOrder.procedures or {}) do
+        if M.isEngineSwapTopUp(existing, procedure) then return true end
+    end
     if procedure.type ~= M.PROCEDURE_TYPES.TOP_UP_FLUID
         and procedure.type ~= M.PROCEDURE_TYPES.REPLACE_FLUID
         and procedure.type ~= M.PROCEDURE_TYPES.LUBRICATE then
@@ -3803,7 +3849,7 @@ local function appendFollowUpQuote(quotes, vehicle, workshopType, descriptor, or
 
     local workOrder = {procedures = pending}
     if hasDuplicateProcedure(workOrder, procedure)
-        or hasComponentReplacementConflict(workOrder, procedure)
+        or hasComponentReplacementConflict(vehicle, workOrder, procedure)
         or hasAdditionalWorkGroupConflict(workOrder, procedure) then
         return
     end
@@ -4834,13 +4880,19 @@ end
 
 local function collectResolvedBreakdownIds(vehicle, procedure)
     procedure.resolvedBreakdownIds = {}
+    local componentIds = {}
+    for _, componentId in ipairs(M.getFittedComponentIds(procedure.type, procedure.targetId) or {procedure.targetId}) do
+        componentIds[componentId] = true
+    end
     for breakdownId, breakdown in pairs(vehicle:getActiveBreakdowns() or {}) do
-        if breakdown.componentId == procedure.targetId then
+        if componentIds[breakdown.componentId] then
             procedure.resolvedBreakdownIds[#procedure.resolvedBreakdownIds + 1] = breakdownId
         end
     end
     table.sort(procedure.resolvedBreakdownIds)
 end
+
+M.collectResolvedBreakdownIds = collectResolvedBreakdownIds
 
 M.registerProcedureType(M.PROCEDURE_TYPES.INSPECTION, {
     priority = 30,
@@ -5025,7 +5077,8 @@ M.registerProcedureType(M.PROCEDURE_TYPES.REPAIR_COMPONENT, {
 --- this descriptor; only self-service currently requires an actual box.
 function M.getProcedurePartRequirement(procedure)
     if procedure.type == M.PROCEDURE_TYPES.REPLACE_COMPONENT
-        or procedure.type == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
+        or procedure.type == M.PROCEDURE_TYPES.INSTALL_COMPONENT
+        or procedure.type == M.PROCEDURE_TYPES.SWAP_ENGINE then
         return {componentId = procedure.targetId, quantity = 1,
             tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES,
                 procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM),
@@ -6134,9 +6187,7 @@ end
 -- older inspection value. Repairs and consumable work do not change the
 -- aggregate, so they never replace it.
 local function getWorkConfirmedCondition(entry)
-    if entry == nil
-        or (entry.procedureType ~= M.PROCEDURE_TYPES.REPLACE_COMPONENT
-            and entry.procedureType ~= M.PROCEDURE_TYPES.INSTALL_COMPONENT) then
+    if entry == nil or M.getFittedComponentIds(entry.procedureType, entry.targetId) == nil then
         return nil
     end
     return tonumber(entry.conditionData ~= nil
@@ -6172,23 +6223,24 @@ local function applyConfirmedWork(entry, procedureType, breakdowns,
     end
     local source = createConfirmedSource(entry, M.CONFIRMED_SOURCE_KINDS.WORK)
     source.origin = "work"
+    local fittedIds = M.getFittedComponentIds(procedureType, targetId)
     if procedureType == M.PROCEDURE_TYPES.REPAIR_COMPONENT
-        or procedureType == M.PROCEDURE_TYPES.REPLACE_COMPONENT
         or procedureType == M.PROCEDURE_TYPES.DISMANTLE_COMPONENT
-        or procedureType == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
+        or fittedIds ~= nil then
         for _, breakdownId in ipairs(conditionData.selectedBreakdowns or {}) do
             breakdowns[breakdownId] = nil
         end
     end
 
-    if procedureType == M.PROCEDURE_TYPES.REPLACE_COMPONENT
-        or procedureType == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
-        local state = conditionData.components ~= nil
-            and conditionData.components[targetId] or nil
-        if state ~= nil then
-            local record = components[targetId] or createConfirmedRecord()
-            components[targetId] = record
-            updateConfirmedRecord(record, source, state)
+    if fittedIds ~= nil then
+        for _, componentId in ipairs(fittedIds) do
+            local state = conditionData.components ~= nil
+                and conditionData.components[componentId] or nil
+            if state ~= nil then
+                local record = components[componentId] or createConfirmedRecord()
+                components[componentId] = record
+                updateConfirmedRecord(record, source, state)
+            end
         end
     elseif procedureType == M.PROCEDURE_TYPES.REPAIR_COMPONENT then
         -- A repair removes the resolved faults and reduces the accumulated
@@ -6336,23 +6388,28 @@ local function rememberCompletedEntry(vehicle, entry)
         rememberFields(vehicle, "vehicle", "vehicle", {condition = condition}, source)
         local lifecycleChanged = false
         local types = M.PROCEDURE_TYPES
-        if entry.targetId ~= nil and (entry.procedureType == types.REPAIR_COMPONENT
-            or entry.procedureType == types.REPLACE_COMPONENT or entry.procedureType == types.INSTALL_COMPONENT
+        local componentIds = M.getFittedComponentIds(entry.procedureType, entry.targetId)
+        if componentIds == nil and (entry.procedureType == types.REPAIR_COMPONENT
             or entry.procedureType == types.DISMANTLE_COMPONENT) then
+            componentIds = {entry.targetId}
+        end
+        if entry.targetId ~= nil and componentIds ~= nil then
             local removedIds = entry.conditionData ~= nil and entry.conditionData.selectedBreakdowns or {}
             for _, id in ipairs(removedIds) do
                 lifecycleChanged = rememberFields(vehicle, "breakdowns", id, {present = false}, source) or lifecycleChanged
             end
             local spec = M.getVehicleSpec(vehicle)
-            local previous = (spec.inspectionKnowledge or {})[getKnowledgeKey("components", entry.targetId, "visualFinding")]
-            if previous ~= nil and previous.value ~= false and (entry.procedureType ~= types.REPAIR_COMPONENT or #removedIds > 0) then
-                local stillVisible = false
-                for _, finding in ipairs(ADS_ServicePoints.getVisualFindings(vehicle)) do
-                    if finding.componentId == entry.targetId and finding.textKey == previous.value then stillVisible = true end
-                end
-                if not stillVisible then
-                    lifecycleChanged = rememberFields(vehicle, "components", entry.targetId, {visualFinding = false}, source)
-                        or lifecycleChanged
+            for _, componentId in ipairs(componentIds) do
+                local previous = (spec.inspectionKnowledge or {})[getKnowledgeKey("components", componentId, "visualFinding")]
+                if previous ~= nil and previous.value ~= false and (entry.procedureType ~= types.REPAIR_COMPONENT or #removedIds > 0) then
+                    local stillVisible = false
+                    for _, finding in ipairs(ADS_ServicePoints.getVisualFindings(vehicle)) do
+                        if finding.componentId == componentId and finding.textKey == previous.value then stillVisible = true end
+                    end
+                    if not stillVisible then
+                        lifecycleChanged = rememberFields(vehicle, "components", componentId, {visualFinding = false}, source)
+                            or lifecycleChanged
+                    end
                 end
             end
         end
@@ -6996,6 +7053,10 @@ local function addProcedureLogEntry(vehicle, workOrder, procedure, inspectionSna
         end
     end
 end
+
+--- Server: logs a finished step of a procedure that is no procedure of the
+--- order itself (ADS_EngineSwap); its cost is part of the procedure's price.
+M.addProcedureLogEntry = addProcedureLogEntry
 
 local function copyOrderChargeLogLines(lines, nonRefundableOnly)
     local result = {}
@@ -7813,7 +7874,7 @@ function M.addWorkOrderProcedure(vehicle, descriptor)
     local procedure = quote.procedure
     if hasDuplicateProcedure(workOrder, procedure) then
         return nil, "duplicateProcedure"
-    elseif hasComponentReplacementConflict(workOrder, procedure) then
+    elseif hasComponentReplacementConflict(vehicle, workOrder, procedure) then
         return nil, "componentProcedureConflict"
     elseif hasFluidProcedureConflict(workOrder, procedure) then
         return nil, "fluidProcedureConflict"
@@ -7899,7 +7960,7 @@ local function appendFollowUpProcedures(vehicle, workOrder, inspectionLevel, ins
     for _, quote in ipairs(quotes) do
         local procedure = quote.descriptor
         if not hasDuplicateProcedure(workOrder, procedure)
-            and not hasComponentReplacementConflict(workOrder, procedure)
+            and not hasComponentReplacementConflict(vehicle, workOrder, procedure)
             and not hasFluidProcedureConflict(workOrder, procedure)
             and not hasAdditionalWorkGroupConflict(workOrder, procedure) then
             appended[#appended + 1] = appendProcedure(

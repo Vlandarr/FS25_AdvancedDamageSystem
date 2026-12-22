@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d LE"/>
         <text name="ads_engine_swap_hp_listed" text="(megadva %d LE)"/>
         <text name="ads_engine_swap_parts" text="Tartalmazott alkatrészek"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Motorcsere"/>
+        <text name="ads_ws_engine_swap_description" text="A teljes motort kicseréli.&#10;Motorolaj és hűtőfolyadék nélkül érkezik."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Ehhez a motorhoz ez is kell: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="motorcsere"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Ez a motor nem szerelhető be a járműbe."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Motort csak a kereskedő vagy a saját műhely cserélhet."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Csak saját jármű kaphat másik motort."/>
+        <text name="ads_ws_error_engineSwapPending" text="Az új motor beszerelése folyik. Várj egy kicsit."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="A járművet segítő vezeti. Előbb állítsd meg."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="A motorcsere előtt kapcsold le a csatlakoztatott munkagépeket."/>
         <text name="ads_spare_parts_sample" text="Bemutatópéldány"/>
         <text name="ads_parts_button" text="Alkatrészek"/>
         <text name="ads_parts_title" text="Pótalkatrészek"/>

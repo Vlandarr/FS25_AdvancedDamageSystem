@@ -2895,3 +2895,154 @@ end)()
     ADS_WorkshopDialog.helpers.setElementBoundsPx = savedBounds
     print("ADS_WorkshopPresentation: RoundCorner card population passed")
 end)()
+
+-- ==========================================================
+--                         ENGINE SWAP
+-- ==========================================================
+
+;(function()
+    local savedApplicable = ADS_Components.getApplicableComponents
+    local savedConsumable, savedKind = ADS_Consumables.isConsumableApplicable, ADS_Consumables.getConsumableKind
+    ADS_Leasing = {isLeasedVehicle = function() return false end,
+        getComponentMaintenanceAssessment = function() return {requiresRepair = false} end}
+    ADS_RepairContracts = ADS_RepairContracts or {}
+    ADS_RepairContracts.isContractVehicle = function() return false end
+    dofile("scripts/core/ADS_EngineSwap.lua")
+    COMPONENT_DEFINITIONS.injectorSet = {id = "injectorSet", name = "injectorSet", systemId = "cooling",
+        workshop = COMPONENT_DEFINITIONS.radiator.workshop}
+    ADS_Components.getApplicableComponents = function()
+        return {COMPONENT_DEFINITIONS.radiator, COMPONENT_DEFINITIONS.injectorSet}
+    end
+    ADS_Consumables.isConsumableApplicable = function(vehicle, key)
+        return key == "coolant" or key == "battery" or savedConsumable(vehicle, key)
+    end
+    ADS_Consumables.getConsumableKind = function(key) return key == "coolant" and "fluid" or savedKind(key) end
+
+    ADS_Consumables.FLUID_KEYS.coolant = true
+
+    -- Three engines; the largest one needs another battery.
+    local engines = {
+        {saveId = "1", name = "90 C", hp = 90, isSwapTarget = true, isReference = true},
+        {saveId = "2", name = "100 C", hp = 100, isSwapTarget = true, isFitted = true},
+        {saveId = "3", name = "160 C", hp = 160, isSwapTarget = true}
+    }
+    local E = ADS_EngineSwap
+    E.hasEngineOptions = function() return true end
+    E.getEngineOptions = function() return engines end
+    E.getSwapPartIds = function() return {"injectorSet"} end
+    E.getRequiredParts = function(_, option)
+        return option.hp == 160 and {{type = "replaceConsumable", targetId = "battery", grade = "L"}} or {}
+    end
+    local obstacle
+    E.getReloadObstacle = function() return obstacle end
+    E.getSwapQuote = function()
+        return {price = 1000, materialPrice = 0, partPrice = 1000,
+            laborPrice = 0, laborHours = 5, duration = 5 * 3600000}
+    end
+
+    local dialog = buildRows(makeVehicle({hours = 1}))
+    dialog.orderSelection, dialog.additionalWorksList = {}, {}
+    local function noop() end
+    dialog.isManageList = function() return false end
+    dialog.refreshOrderSummary, dialog.setupServiceLists, dialog.updateHeaderTime = noop, noop, noop
+    dialog.syncOrderControls = function(self) self:releaseEngineSwapFluids() end
+
+    local cards = {}
+    local function render()
+        for section, group in ipairs(dialog.additionalWorkSections) do
+            for index, row in ipairs(group.id == "engineSwap" and group.items or {}) do
+                local cell = {getAttribute = function(_, name)
+                    cards[name] = cards[name] or {textColor = {1, 1, 1, 1}, setVisible = noop, setSelected = noop,
+                        setDisabled = function(self, value) self.disabled = value end,
+                        setText = function(self, value) self.value = value end, setTextColor = noop,
+                        setTextFocusedColor = noop, setTextHighlightedColor = noop, setTextSelectedColor = noop}
+                    return not name:match("Icon$") and not name:match("Banner$") and not name:match("Surface$")
+                        and not name:match("Frame$") and not name:match("Border$") and cards[name] or nil
+                end}
+                dialog:populateCellForItemInSection(dialog.additionalWorksList, section, index, cell)
+            end
+        end
+    end
+    render()
+    assertEqual(cards.card1Title.value .. "," .. cards.card2Title.value .. "," .. cards.card3Title.value,
+        "90 C,100 C,160 C", "one card per engine")
+    assertEqual(cards.card1Status.value, "Not installed", "another engine")
+    assertEqual(cards.card2Status.value, "Installed", "the fitted engine is marked")
+    assertEqual(cards.card2.disabled, false, "and can be renewed")
+    assertTrue(cards.card3Description.value:find("needs: Battery", 1, true) ~= nil,
+        "a card names the other parts its engine needs: " .. cards.card3Description.value)
+    assertEqual(cards.card1Description.value:find("Battery", 1, true), nil, "other cards name none")
+
+    -- A swap brings its oil and coolant along and locks conflicting work.
+    local swapId = "provider_engineSwap_swapEngine_engineSwap:3"
+    assertEqual(cards.card3.adsOrderId, swapId, "card of the largest engine")
+    dialog:onClickAdditionalWork(cards.card3)
+    render()
+    assertEqual(dialog.orderSelection[swapId], true, "the swap is in the order")
+    assertEqual(dialog.orderQualityById[swapId], AdvancedDamageSystem.PART_TYPES.OEM, "in the default part class")
+    assertEqual(dialog.orderSelection.consumable_motorOil_replace, true, "with engine oil")
+    assertEqual(dialog.orderSelection.consumable_coolant_replace, true, "and coolant")
+    assertEqual(cards.card1.disabled, true, "one engine per order")
+    local function getUpvalue(handler, wanted)
+        for index = 1, 100 do
+            local name, value = debug.getupvalue(handler, index)
+            if name == wanted then return value end
+            if name == nil then break end
+        end
+        error("Missing " .. wanted)
+    end
+    local exclusive = getUpvalue(getUpvalue(ADS_WorkshopDialog.registerEngineSwapConflicts, "addExclusivePair"),
+        "EXCLUSIVE_ACTIONS")
+    local function excludes(id, otherId)
+        for _, other in ipairs(exclusive[id] or {}) do
+            if other == otherId then return true end
+        end
+        return false
+    end
+    for _, id in ipairs({"component_injectorSet_repair", "component_injectorSet_replace", "consumable_motorOil_top_up",
+        "consumable_battery_replace", "provider_engineSwap_swapEngine_engineSwap:1"}) do
+        assertTrue(excludes(swapId, id) and excludes(id, swapId), id .. " cannot go together with the swap")
+    end
+    for _, id in ipairs({"component_radiator_replace", "consumable_motorOil_replace"}) do
+        assertEqual(excludes(swapId, id), false, id .. " can")
+    end
+    assertEqual(excludes("provider_engineSwap_swapEngine_engineSwap:1", "consumable_battery_replace"), false,
+        "the battery is free with a smaller engine")
+    dialog.orderSelection.consumable_coolant_replace = false
+    dialog:onClickAdditionalWork(cards.card3)
+    render()
+    assertEqual(dialog.orderSelection[swapId], false, "the swap leaves the order")
+    assertEqual(dialog.orderSelection.consumable_motorOil_replace, false, "with the oil it brought")
+    dialog.orderSelection.consumable_motorOil_replace = true
+    dialog:onClickAdditionalWork(cards.card3)
+    dialog:onClickAdditionalWork(cards.card3)
+    assertEqual(dialog.orderSelection.consumable_motorOil_replace, true, "an oil change ordered before stays")
+
+    obstacle = "aiActive"
+    dialog:buildServiceData()
+    render()
+    assertEqual(cards.card3.disabled, true, "no swap while a helper drives")
+    assertTrue(cards.card3Description.value:find("engineSwapHelperActive", 1, true) ~= nil, "the card names the reason")
+    assertEqual(cards.card3Note.value, "- · -", "without a price")
+
+    -- The finished swap reloads the vehicle: the window lets go of the old one.
+    local closed = 0
+    dialog.onClickBack = function() closed = closed + 1 end
+    local savedSuper, savedTooltip = ADS_WorkshopDialog.superClass, ADS_VehicleSummaryTooltip.update
+    ADS_WorkshopDialog.superClass = function() return {update = noop} end
+    ADS_VehicleSummaryTooltip.update = noop
+    dialog.updateWorkshopEquipmentTooltip, dialog.updateConsumableTooltip = noop, noop
+    dialog.vehicle.isDeleted = true
+    dialog:update(16)
+    assertEqual(closed, 1, "the window closes with its vehicle")
+    ADS_WorkshopDialog.superClass, ADS_VehicleSummaryTooltip.update = savedSuper, savedTooltip
+
+    -- The service log names the engine.
+    local texts = ADS_WorkshopDialog.helpers.getProcedureOperationText(
+        {type = "swapEngine", targetId = "engineSwap:3"}, dialog.vehicle)
+    assertTrue(texts:find("160 C", 1, true) ~= nil, "progress names the engine: " .. texts)
+    ADS_EngineSwap, COMPONENT_DEFINITIONS.injectorSet, ADS_Consumables.FLUID_KEYS.coolant = nil, nil, nil
+    ADS_Components.getApplicableComponents = savedApplicable
+    ADS_Consumables.isConsumableApplicable, ADS_Consumables.getConsumableKind = savedConsumable, savedKind
+    print("ADS_WorkshopPresentation: engine swap passed")
+end)()

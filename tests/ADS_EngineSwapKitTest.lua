@@ -48,10 +48,11 @@ ADS_Components = {
     end,
     getConfiguredVehiclePrice = function() return 100000 end
 }
-ADS_Maintenance = {getPartPrice = function(_, id, partType) return LIST_PRICES[id] * MULTIPLIERS[partType] end}
+ADS_Maintenance = {PROCEDURE_TYPES = {}, registerProcedureType = function() end,
+    getPartPrice = function(_, id, partType) return LIST_PRICES[id] * MULTIPLIERS[partType] end}
 ADS_Consumables = {isConsumableApplicable = function() return false end}
 ADS_VehicleProfile = {getBrandReliability = function() return 1, 1 end, getConsumableGrade = function() return "M" end,
-    normalizeConsumableGrade = function(grade) return grade end}
+    normalizeConsumableGrade = function(grade) return grade end, getHasTurbochargerAtPower = function() end}
 ADS_ConsumablePack = {}
 ADS_Utils = {getNameByValue = function(values, value)
     for name, candidate in pairs(values) do

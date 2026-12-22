@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d마력"/>
         <text name="ads_engine_swap_hp_listed" text="(표기 %d마력)"/>
         <text name="ads_engine_swap_parts" text="포함 부품"/>
+        <text name="ads_ws_additional_section_engine_swap" text="엔진 교체"/>
+        <text name="ads_ws_engine_swap_description" text="엔진 전체를 교체합니다.&#10;엔진 오일과 냉각수 없이 제공됩니다."/>
+        <text name="ads_ws_engine_swap_required_parts" text="이 엔진에 추가로 필요한 부품: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="엔진 교체"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="이 엔진은 차량에 장착할 수 없습니다."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="엔진 교체는 딜러 또는 자체 정비소에서만 가능합니다."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="소유한 차량만 다른 엔진으로 교체할 수 있습니다."/>
+        <text name="ads_ws_error_engineSwapPending" text="새 엔진을 장착하는 중입니다. 잠시 기다려 주세요."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="작업자가 차량을 운전 중입니다. 먼저 작업자를 중지하세요."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="엔진 교체 전에 연결된 작업기를 분리하세요."/>
         <text name="ads_spare_parts_sample" text="견본"/>
         <text name="ads_parts_button" text="부품"/>
         <text name="ads_parts_title" text="예비 부품"/>

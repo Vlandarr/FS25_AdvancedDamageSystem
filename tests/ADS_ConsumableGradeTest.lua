@@ -177,6 +177,30 @@ for _, case in ipairs(gradeCases) do
     end
 end
 
+-- The grade an engine of another power would need, and the oil capacities,
+-- which follow the fitted engine.
+do
+    local tractor = makeVehicle({categories = {"myModTractors"}, horsepower = 200})
+    for _, key in ipairs(profile.GRADED_CONSUMABLES) do
+        assertEqual(profile.getConsumableGradeAtPower(tractor, key, 450), "L", key .. " of a larger engine")
+        assertEqual(profile.getConsumableGradeAtPower(tractor, key, 210), "M", key .. " of a similar engine")
+        assertEqual(profile.getConsumableGradeAtPower(tractor, key, nil), "M", key .. " of an unknown engine")
+    end
+    local listed = makeVehicle({categories = {"tractorsS"}, horsepower = 90})
+    assertEqual(profile.getConsumableGradeAtPower(listed, "battery", 450), "S", "a category decides regardless of power")
+    profile.getTransmissionType = function() return "powershift" end
+    AdvancedDamageSystem.getIsElectricVehicle = function() return false end
+    local function capacities(horsepower)
+        local vehicle = makeVehicle({categories = {"myModTractors"}, horsepower = horsepower})
+        profile.resolveFluidCapacities(vehicle)
+        return vehicle.spec_AdvancedDamageSystem.vehicleProfile.fluidCapacities
+    end
+    local small, large = capacities(200), capacities(450)
+    for _, key in ipairs({"motorOilLiters", "coolantLiters", "transmissionHydraulicOilLiters"}) do
+        assertEqual(small[key] < large[key], true, key .. " follows the engine")
+    end
+end
+
 -- Only the air filter and the battery are graded.
 local mediumTractor = makeVehicle({categories = {"tractorsM"}})
 assertEqual(profile.getConsumableGrade(mediumTractor, "oilFilter"), nil, "oil filter is not graded")

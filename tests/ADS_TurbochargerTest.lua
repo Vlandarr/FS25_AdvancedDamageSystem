@@ -188,6 +188,14 @@ for _, case in ipairs(cases) do
     assertEqual(source, case.expectedSource, case.name .. ": source")
 end
 
+-- An engine swap asks for the turbocharger of an engine that is not fitted.
+AdvancedDamageSystem.getVehicleCapabilities = function(vehicle) return {hasTurbochargerSource = vehicle.source} end
+local minimumHp = turboConfig.MIN_ENGINE_POWER_HP
+assertEqual(M.getHasTurbochargerAtPower({source = "typeAndPower"}, minimumHp), true, "engine at the power threshold")
+assertEqual(M.getHasTurbochargerAtPower({source = "power"}, minimumHp - 1), false, "engine below it")
+assertEqual(M.getHasTurbochargerAtPower({source = "xml"}, minimumHp - 1), nil, "power does not decide it")
+assertEqual(M.getHasTurbochargerAtPower({source = "power"}, nil), nil, "unknown power")
+
 -- The global switch must be able to disable the component everywhere.
 local originalEnabled = turboConfig.ENABLED
 turboConfig.ENABLED = false

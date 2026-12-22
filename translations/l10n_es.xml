@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d CV"/>
         <text name="ads_engine_swap_hp_listed" text="(indicados %d CV)"/>
         <text name="ads_engine_swap_parts" text="Piezas incluidas"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Cambio de motor"/>
+        <text name="ads_ws_engine_swap_description" text="Sustituye el motor completo.&#10;Se entrega sin aceite de motor ni refrigerante."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Este motor también necesita: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="cambio de motor"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Este motor no se puede montar en el vehículo."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Solo el concesionario o tu propio taller pueden cambiar un motor."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Solo un vehículo de tu propiedad puede recibir otro motor."/>
+        <text name="ads_ws_error_engineSwapPending" text="Se está montando el nuevo motor. Espera un momento."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Un ayudante conduce el vehículo. Detenlo primero."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Desengancha los aperos antes del cambio de motor."/>
         <text name="ads_spare_parts_sample" text="Muestra"/>
         <text name="ads_parts_button" text="Piezas"/>
         <text name="ads_parts_title" text="Recambios"/>

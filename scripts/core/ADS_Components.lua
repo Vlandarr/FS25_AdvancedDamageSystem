@@ -6781,6 +6781,25 @@ function M.replaceComponent(vehicle, componentId, partType, options)
     return true
 end
 
+--- Server: adds or removes the state of a part that the engine fitted by the
+--- next load of the vehicle has or lacks (ADS_EngineSwap), so the save it is
+--- loaded from carries the right parts. An added part is new.
+function M.setComponentPresent(vehicle, componentId, isPresent)
+    local spec = getComponentSpec(vehicle)
+    if spec == nil or not vehicle.isServer or type(spec.components) ~= "table"
+        or M.getComponentDefinition(componentId) == nil then
+        return false
+    end
+    if not isPresent then
+        spec.components[componentId] = nil
+    elseif spec.components[componentId] == nil then
+        spec.components[componentId] = createComponentState(componentId)
+    end
+    M.recalculateSystemResources(vehicle)
+    M.raiseDirty(vehicle)
+    return true
+end
+
 --- Server: dismantles an installed component and returns its part snapshot.
 function M.dismantleComponent(vehicle, componentId)
     local state = M.getComponentState(vehicle, componentId)

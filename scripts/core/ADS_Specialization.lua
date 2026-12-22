@@ -888,6 +888,7 @@ function AdvancedDamageSystem.initSpecialization()
     ADS_Thermal.registerSavegameSchema(schemaSavegame, baseKey)
     ADS_Maintenance.registerSavegameSchema(schemaSavegame, baseKey)
     ADS_VehicleToolBox.registerSavegameSchema(schemaSavegame, baseKey)
+    ADS_EngineSwap.registerSavegameSchema(schemaSavegame, baseKey)
 
     schema:setXMLSpecializationType()
 end
@@ -954,6 +955,7 @@ function AdvancedDamageSystem:onWriteStream(streamId, connection)
         return
     end
 
+    ADS_EngineSwap.writeStream(self, streamId)
     ADS_VehicleState.writeStream(self, streamId)
     ADS_Thermal.writeStream(self, streamId)
     ADS_Electrical.writeStream(self, streamId)
@@ -980,6 +982,7 @@ function AdvancedDamageSystem:onReadStream(streamId, connection)
     if self:getIsADSExcluded() then
         return
     end
+    ADS_EngineSwap.readStream(self, streamId)
     ADS_VehicleState.readStream(self, streamId)
     ADS_Thermal.readStream(self, streamId, true)
     ADS_Electrical.readStream(self, streamId)
@@ -1087,6 +1090,7 @@ function AdvancedDamageSystem:saveToXMLFile(xmlFile, key, usedModNames)
         ADS_Components.saveState(self, xmlFile, key)
         ADS_Factors.saveState(self, xmlFile, key)
         ADS_Maintenance.saveState(self, xmlFile, key)
+        ADS_EngineSwap.saveState(self, xmlFile, key)
 
         ADS_Maintenance.saveLog(self, xmlFile, key)
 
@@ -1112,6 +1116,7 @@ function AdvancedDamageSystem:onLoad(savegame)
     spec.isExcludedByPlayer = false
     spec.acceleratorPedalLimit = 1.0
     ADS_UsedVehicles.initializeState(self)
+    ADS_EngineSwap.initializeState(self)
 
     ADS_VehicleProfile.initializeState(self)
     ADS_Factors.initializeState(self)
@@ -1158,6 +1163,9 @@ function AdvancedDamageSystem:onPostLoad(savegame)
     local restoreBatteryChargeFromSoc = false
 
     AdvancedDamageSystem.initializeVehicleCapabilities(self)
+    if savegame ~= nil then
+        ADS_EngineSwap.loadState(self, savegame.xmlFile, savegame.key .. ".AdvancedDamageSystem")
+    end
     ADS_VehicleProfile.finalizeLoadedState(self)
 
     spec.isExcludedByPlayer = false

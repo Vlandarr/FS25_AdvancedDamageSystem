@@ -454,6 +454,13 @@ local function getPartVehicle(vehicle, procedure)
     return ADS_Maintenance.getComponentProcedureTarget(vehicle, procedure)
 end
 
+-- Part types for components and engines, filter qualities for the rest.
+local function getQualityValues(procedure)
+    local isComponentPart = ADS_Maintenance.getFittedComponentIds(procedure.type, procedure.targetId) ~= nil
+    return isComponentPart and AdvancedDamageSystem.PART_TYPES
+        or ADS_Config.SPARE_PARTS_BOX.CONSUMABLE_PART_QUALITIES
+end
+
 --- Quality values in the procedure's own domain (part types or filter
 --- qualities), with counts of free compatible boxes. GUI only formats them.
 function M.getAvailableQualities(vehicle, procedure, inventory, ctx)
@@ -472,9 +479,7 @@ function M.getAvailableQualities(vehicle, procedure, inventory, ctx)
             counts[tier] = (counts[tier] or 0) + 1
         end
     end
-    local types = ADS_Maintenance.PROCEDURE_TYPES
-    local values = (procedure.type == types.REPLACE_COMPONENT or procedure.type == types.INSTALL_COMPONENT)
-        and AdvancedDamageSystem.PART_TYPES or ADS_Config.SPARE_PARTS_BOX.CONSUMABLE_PART_QUALITIES
+    local values = getQualityValues(procedure)
     local options = {}
     for _, tier in ipairs({"USED", "AFTERMARKET", "OEM", "PREMIUM"}) do
         if counts[tier] ~= nil and values[tier] ~= nil then
@@ -1122,9 +1127,7 @@ function M.getSelectableQualities(vehicle, procedure, inventory, missingAllocati
             end
         end
     end
-    local types = ADS_Maintenance.PROCEDURE_TYPES
-    local values = (procedure.type == types.REPLACE_COMPONENT or procedure.type == types.INSTALL_COMPONENT)
-        and AdvancedDamageSystem.PART_TYPES or ADS_Config.SPARE_PARTS_BOX.CONSUMABLE_PART_QUALITIES
+    local values = getQualityValues(procedure)
     local options = {}
     -- Used parts cannot be ordered from PARTS; they remain selectable only
     -- when their physical box is present and allowed by the workshop policy.
@@ -1652,6 +1655,8 @@ local function resolveProcedureBox(vehicle, workOrder, procedure)
     return best
 end
 
+M.getProcedureBox = resolveProcedureBox
+
 --- Server: immutable state of the compatible box held by this procedure.
 --- Resolve at installation so a substitute supplies its own condition.
 function M.getProcedurePartState(vehicle, workOrder, procedure)
@@ -1682,7 +1687,8 @@ function M.getProcedurePartState(vehicle, workOrder, procedure)
         if ADS_ServiceMaterial ~= nil and ADS_ServiceMaterial.getCost ~= nil then
             partCost = math.max(tonumber(ADS_ServiceMaterial.getCost(box)) or 0, 0)
         end
-        if partCost <= 0 and ADS_PartsShop ~= nil and ADS_PartsShop.getUnitPrice ~= nil then
+        -- An engine unit has no unit price of its own, only what it was bought for.
+        if partCost <= 0 and not state.isEngine and ADS_PartsShop ~= nil and ADS_PartsShop.getUnitPrice ~= nil then
             partCost = math.max(tonumber(ADS_PartsShop.getUnitPrice(partVehicle, state.componentId, state.tier)) or 0, 0)
         end
     end

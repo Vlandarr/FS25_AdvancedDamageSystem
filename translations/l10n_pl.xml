@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d KM"/>
         <text name="ads_engine_swap_hp_listed" text="(podane %d KM)"/>
         <text name="ads_engine_swap_parts" text="Części w zestawie"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Wymiana silnika"/>
+        <text name="ads_ws_engine_swap_description" text="Wymienia kompletny silnik.&#10;Dostarczany bez oleju silnikowego i płynu chłodniczego."/>
+        <text name="ads_ws_engine_swap_required_parts" text="Ten silnik wymaga także: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="wymiana silnika"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="Tego silnika nie można zamontować w pojeździe."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Silnik może wymienić tylko dealer lub własny warsztat."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Inny silnik można zamontować tylko we własnym pojeździe."/>
+        <text name="ads_ws_error_engineSwapPending" text="Trwa montaż nowego silnika. Poczekaj chwilę."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="Pojazd prowadzi pomocnik. Najpierw go zatrzymaj."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Przed wymianą silnika odłącz podłączone maszyny."/>
         <text name="ads_spare_parts_sample" text="Próbka"/>
         <text name="ads_parts_button" text="Części"/>
         <text name="ads_parts_title" text="Części zamienne"/>

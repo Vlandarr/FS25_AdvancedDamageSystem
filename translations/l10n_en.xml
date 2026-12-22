@@ -195,6 +195,16 @@
         <text name="ads_engine_swap_hp" text="%d hp"/>
         <text name="ads_engine_swap_hp_listed" text="(listed %d hp)"/>
         <text name="ads_engine_swap_parts" text="Included parts"/>
+        <text name="ads_ws_additional_section_engine_swap" text="Engine swap"/>
+        <text name="ads_ws_engine_swap_description" text="Replaces the complete engine.&#10;Comes without engine oil and coolant."/>
+        <text name="ads_ws_engine_swap_required_parts" text="This engine also needs: %s"/>
+        <text name="ads_ws_progress_action_swap_engine" text="engine swap"/>
+        <text name="ads_ws_error_engineSwapUnavailable" text="This engine cannot be fitted to the vehicle."/>
+        <text name="ads_ws_error_engineSwapWorkshopOnly" text="Only the dealer or your own workshop can swap an engine."/>
+        <text name="ads_ws_error_engineSwapNotOwned" text="Only a vehicle you own can get another engine."/>
+        <text name="ads_ws_error_engineSwapPending" text="The new engine is being fitted. Wait a moment."/>
+        <text name="ads_ws_error_engineSwapHelperActive" text="A helper is driving the vehicle. Stop the helper first."/>
+        <text name="ads_ws_error_engineSwapAttachments" text="Detach the attached implements before the engine swap."/>
         <text name="ads_spare_parts_sample" text="Display sample"/>
         <text name="ads_parts_button" text="Parts"/>
         <text name="ads_parts_title" text="Spare parts"/>

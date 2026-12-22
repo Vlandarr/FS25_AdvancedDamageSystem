@@ -322,7 +322,7 @@ getWorldTranslation, worldDirectionToLocal = savedTranslation, savedDirection
 -- Mode is the sole persisted scheduler value; timestamps never survive a load.
 local moduleNames = {"ADS_VehicleState", "ADS_VehiclePerformance", "ADS_Thermal", "ADS_Electrical",
     "ADS_Consumables", "ADS_Components", "ADS_Factors", "ADS_Maintenance", "ADS_AIWorker",
-    "ADS_VehicleProfile", "ADS_UsedVehicles", "ADS_VehicleToolBox", "ADS_Utils"}
+    "ADS_VehicleProfile", "ADS_UsedVehicles", "ADS_VehicleToolBox", "ADS_EngineSwap", "ADS_Utils"}
 local savedModules = {}
 local function noop() end
 for _, name in ipairs(moduleNames) do

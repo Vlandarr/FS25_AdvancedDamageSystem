@@ -447,16 +447,12 @@ function M.refresh(vehicle)
     end
 end
 
---- Server: records the part a workshop installed. A replacement settled
+--- Server: records the parts a workshop installed with one procedure (an
+--- engine swap installs several). A replacement settled
 --- by the warranty keeps the remaining coverage of the replaced part; any
 --- other replacement at a "warrantyService" workshop starts new coverage for
 --- the tiers PART_TIER_COVERAGE covers. A hand-fitted part ends the prior coverage.
-local function recordInstalledPart(ctx, vehicle, procedure)
-    local componentId = procedure.targetId
-    local definition = ADS_Components.getComponentDefinition(componentId)
-    if definition == nil then
-        return
-    end
+local function recordInstalledParts(ctx, vehicle, procedure, componentIds)
     local wasWarrantyReplacement = false
     for _, line in ipairs(procedure.priceLines or {}) do
         if line.id == M.PRICE_LINE_ID then
@@ -464,13 +460,18 @@ local function recordInstalledPart(ctx, vehicle, procedure)
             break
         end
     end
-    local previousCoverage = wasWarrantyReplacement
-        and M.getActiveCoverage(vehicle, componentId) or nil
+    local previousCoverages = {}
+    if wasWarrantyReplacement then
+        for _, componentId in ipairs(componentIds) do
+            previousCoverages[componentId] = M.getActiveCoverage(vehicle, componentId)
+        end
+    end
     local operatingHours = getOperatingHours(vehicle)
     local now = ADS_Workshop.getAbsoluteHours()
     local partType = procedure.partType or AdvancedDamageSystem.PART_TYPES.OEM
     local tierCoverage = getPartTierCoverage(partType)
-    local covered = procedure.type == ADS_Maintenance.PROCEDURE_TYPES.REPLACE_COMPONENT
+    -- A part the player fitted by hand never starts coverage.
+    local covered = procedure.type ~= ADS_Maintenance.PROCEDURE_TYPES.INSTALL_COMPONENT
         and ADS_Workshop.hasFeature(ctx, M.FEATURE) and tierCoverage > 0
 
     updateRecord(vehicle, function(data)
@@ -478,30 +479,36 @@ local function recordInstalledPart(ctx, vehicle, procedure)
             initializeRecord(vehicle, data)
         end
         data.components = data.components or {}
-        local componentRecord = {
-            installedAt = now,
-            opHoursAt = operatingHours,
-            partType = partType,
-            workshop = ctx ~= nil and ctx.typeKey or "",
-            covered = covered or previousCoverage ~= nil,
-            voided = false,
-            expiresAt = now,
-            opHoursLimit = operatingHours
-        }
-        if previousCoverage ~= nil then
-            componentRecord.expiresAt = tonumber(previousCoverage.expiresAt) or now
-            componentRecord.opHoursLimit = tonumber(previousCoverage.opHoursLimit)
-                or operatingHours
-        elseif covered then
-            local nominalLife = math.max(tonumber(definition.nominalLife) or 1, 0)
-            componentRecord.expiresAt = now + getDurationMonths() * getMonthHours()
-            componentRecord.opHoursLimit = operatingHours
-                + getLifespan() * nominalLife * getLifespanShare() * tierCoverage
-        end
-        data.components[componentId] = componentRecord
-        -- A new part ends the coverage of an earlier repair.
-        if type(data.repairs) == "table" then
-            data.repairs[componentId] = nil
+        for _, componentId in ipairs(componentIds) do
+            local definition = ADS_Components.getComponentDefinition(componentId)
+            if definition ~= nil and ADS_Components.getComponentState(vehicle, componentId) ~= nil then
+                local previousCoverage = previousCoverages[componentId]
+                local componentRecord = {
+                    installedAt = now,
+                    opHoursAt = operatingHours,
+                    partType = partType,
+                    workshop = ctx ~= nil and ctx.typeKey or "",
+                    covered = covered or previousCoverage ~= nil,
+                    voided = false,
+                    expiresAt = now,
+                    opHoursLimit = operatingHours
+                }
+                if previousCoverage ~= nil then
+                    componentRecord.expiresAt = tonumber(previousCoverage.expiresAt) or now
+                    componentRecord.opHoursLimit = tonumber(previousCoverage.opHoursLimit)
+                        or operatingHours
+                elseif covered then
+                    local nominalLife = math.max(tonumber(definition.nominalLife) or 1, 0)
+                    componentRecord.expiresAt = now + getDurationMonths() * getMonthHours()
+                    componentRecord.opHoursLimit = operatingHours
+                        + getLifespan() * nominalLife * getLifespanShare() * tierCoverage
+                end
+                data.components[componentId] = componentRecord
+                -- A new part ends the coverage of an earlier repair.
+                if type(data.repairs) == "table" then
+                    data.repairs[componentId] = nil
+                end
+            end
         end
     end)
 end
@@ -555,8 +562,9 @@ ADS_Workshop.addListener(ADS_Workshop.EVENTS.PROCEDURE_COMPLETED,
             if vehicle == nil then return end
         end
         local procedureTypes = ADS_Maintenance.PROCEDURE_TYPES
-        if procedure.type == procedureTypes.REPLACE_COMPONENT or procedure.type == procedureTypes.INSTALL_COMPONENT then
-            recordInstalledPart(ctx, vehicle, procedure)
+        local fittedIds = ADS_Maintenance.getFittedComponentIds(procedure.type, procedure.targetId)
+        if fittedIds ~= nil then
+            recordInstalledParts(ctx, vehicle, procedure, fittedIds)
         elseif procedure.type == procedureTypes.REPAIR_COMPONENT then
             recordRepairedPart(ctx, vehicle, procedure)
         end
