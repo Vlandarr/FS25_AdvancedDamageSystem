@@ -2006,6 +2006,20 @@ local function placeBadges(visible, layout, startX)
     end
 end
 
+-- With a NAME_WIDTH in the layout, the name gives way to the chips and scrolls
+-- in the width that is left; without chips it has its whole width back, as list
+-- rows are reused.
+local function setNameWidth(nameElement, layout, groupWidth, pixelWidth)
+    if layout.NAME_WIDTH == nil then
+        return
+    end
+    local width = layout.NAME_WIDTH
+    if groupWidth > 0 then
+        width = math.min(width, layout.MAX_RIGHT - groupWidth - layout.GAP - layout.NAME_X)
+    end
+    nameElement:setSize(width * pixelWidth)
+end
+
 -- Positions the chips right after the name text and sizes each to its label.
 -- The row templates keep the vertical position, so collapsed and expanded
 -- rows share the same code. The whole group stays inside the name column, so
@@ -2023,6 +2037,7 @@ function ADS_Utils.applyNameBadges(nameElement, chips, layout)
     end
 
     local visible, groupWidth = collectBadges(chips, layout, pixelWidth)
+    setNameWidth(nameElement, layout, groupWidth, pixelWidth)
     if #visible == 0 then
         return
     end

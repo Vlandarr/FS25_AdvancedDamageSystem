@@ -2017,16 +2017,24 @@ do
         transmissionHydraulicOil = "consumable_transmissionHydraulicOil_replace"
     }
 
-    --- Names of the parts the vehicle also needs for the engine of a kit id, as
-    --- a sentence; nil when it needs none. The impact wrench wheel shows it too.
-    function ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle, kitId)
+    --- What fitting the unit of a kit id changes besides the unit, a sentence
+    --- each: the tuning it ends and the parts the vehicle also needs for that
+    --- engine. The impact wrench wheel shows them too.
+    function ADS_WorkshopDialog.getEngineSwapNotes(vehicle, kitId)
+        local notes = {}
+        if ADS_EngineSwap.isTuningReset(vehicle, kitId) then
+            notes[#notes + 1] = getLocalizedText("ads_ws_engine_swap_tuning_reset", "Resets tuning to stock settings.")
+        end
         local option = ADS_EngineSwap.getKitOption(vehicle, kitId)
         local names = {}
         for _, part in ipairs(option ~= nil and ADS_EngineSwap.getRequiredParts(vehicle, option) or {}) do
             names[#names + 1] = getProcedureTargetName(part, vehicle)
         end
-        return #names > 0 and string.format(getLocalizedText("ads_ws_engine_swap_required_parts",
-            "This engine also needs: %s"), table.concat(names, ", ")) or nil
+        if #names > 0 then
+            notes[#notes + 1] = string.format(getLocalizedText("ads_ws_engine_swap_required_parts",
+                "This engine also needs: %s"), table.concat(names, ", "))
+        end
+        return notes
     end
 
     local function getEngineSwapDescription(vehicle, option, isPowertrain)
@@ -2037,8 +2045,10 @@ do
             or getLocalizedText("ads_ws_engine_swap_description",
                 "Replaces the complete engine.\nComes without engine oil and coolant.")
         }
-        lines[#lines + 1] = ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle,
-            ADS_EngineSwap.getKitId(option, isPowertrain))
+        for _, note in ipairs(ADS_WorkshopDialog.getEngineSwapNotes(vehicle,
+            ADS_EngineSwap.getKitId(option, isPowertrain))) do
+            lines[#lines + 1] = note
+        end
         return table.concat(lines, "\n")
     end
 

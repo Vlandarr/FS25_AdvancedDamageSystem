@@ -82,11 +82,13 @@ local LIST_HEADER = 46
 -- Chip slot inside the quality switch, between its arrows.
 local QUALITY_BADGE_SLOT = {X = 30, WIDTH = 110}
 
-local INSTALLED_BADGE_COLOR = {0.05, 0.19, 0.23, 1}
+local ENGINE_BADGE_COLOR = {0.05, 0.19, 0.23, 1}
 
--- Size and quality chips after the part name (TIER_BADGE_LAYOUTS fields).
+-- Chips after the part name (TIER_BADGE_LAYOUTS fields). NAME_WIDTH is the
+-- width of the name in the row profile, which gives way to the chips.
 local NAME_BADGE_LAYOUT = {
     NAME_X = 52,
+    NAME_WIDTH = 270,
     MAX_RIGHT = 330,
     HEIGHT = 12,
     PADDING = 4,
@@ -203,30 +205,43 @@ local function setIcon(cell, entry)
     end
 end
 
-local function getInstalledBadge()
-    return {text = getText("ads_ws_work_component_installed", "Installed"), color = INSTALLED_BADGE_COLOR}
+-- Chips of an entry in reading order, two at most: the size of a fixed-size
+-- part (the grade the vehicle takes), or the transmission an engine comes with
+-- and that it is the installed one. An ordered part shows its quality last.
+local function getNameBadges(entry, tier)
+    local badges = {}
+    local sizeColor = entry.grade ~= nil and ADS_Utils.CONSUMABLE_SIZE_BADGES[entry.grade] or nil
+    if sizeColor ~= nil then
+        badges[#badges + 1] = {text = entry.grade, color = sizeColor.color}
+    end
+    if entry.engine ~= nil and entry.engine.hasTransmission then
+        badges[#badges + 1] = {text = getText("ads_powertrain_swap_badge", "+ Transmission"), color = ENGINE_BADGE_COLOR}
+    end
+    if entry.isInstalled then
+        badges[#badges + 1] = {text = getText("ads_ws_work_component_installed", "Installed"), color = ENGINE_BADGE_COLOR}
+    end
+    if tier ~= nil then
+        badges[math.min(#badges + 1, 2)] = getTierBadge(entry, tier)
+    end
+    return badges
 end
 
--- Name with the size chip of a fixed-size part (the grade the vehicle takes)
--- or the chip of the installed engine and, for an ordered part, the chosen
--- quality.
 local function setName(cell, entry, tier)
     local name = cell:getAttribute("partName")
     -- An engine swap kit names its engine.
     name:setText(entry.name or getText(entry.nameKey, entry.componentId))
     name:setTextColor(unpack(TEXT_COLOR))
-    local sizeColor = entry.grade ~= nil and ADS_Utils.CONSUMABLE_SIZE_BADGES[entry.grade] or nil
+    local badges = getNameBadges(entry, tier)
     ADS_Utils.applyNameBadges(name, {
         {
             element = cell:getAttribute("sizeBadge"),
             textElement = cell:getAttribute("sizeBadgeText"),
-            badge = sizeColor ~= nil and {text = entry.grade, color = sizeColor.color}
-                or (entry.isInstalled and getInstalledBadge()) or nil
+            badge = badges[1]
         },
         {
             element = cell:getAttribute("tierBadge"),
             textElement = cell:getAttribute("tierBadgeText"),
-            badge = tier ~= nil and getTierBadge(entry, tier) or nil
+            badge = badges[2]
         }
     }, NAME_BADGE_LAYOUT)
 end

@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Motor és váltó"/>
         <text name="ads_powertrain_swap_kit" text="Motor és váltó cseréje: %s"/>
         <text name="ads_powertrain_swap_unit" text="Motor és váltó: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Váltó"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motorcsere"/>
         <text name="ads_ws_engine_swap_description" text="A teljes motort kicseréli.&#10;Motorolaj és hűtőfolyadék nélkül érkezik."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Motor és váltó cseréje"/>
         <text name="ads_ws_powertrain_swap_description" text="A motort és a váltót is kicseréli.&#10;Motorolaj, hűtőfolyadék és váltóolaj nélkül érkezik."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ehhez a motorhoz ez is kell: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="A tuningot gyári beállításra állítja vissza."/>
         <text name="ads_ws_progress_action_swap_engine" text="motorcsere"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor kiszerelése"/>
         <text name="ads_ws_progress_action_install_engine" text="motor beszerelése"/>

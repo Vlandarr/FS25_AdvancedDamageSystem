@@ -152,7 +152,7 @@ local storeItem = {xmlFilename = "farmall.xml", name = "Farmall", defaultConfigu
 g_storeManager = {getItemByXMLFilename = function(_, filename) return filename == "farmall.xml" and storeItem or nil end}
 
 -- The vehicle has these parts; the turbocharger comes with the engine.
-local ENGINE_IDS = {"cylinderPistonCranktrain", "cylinderHeadValveTrain", "engineOilPump", "injectorSet"}
+local ENGINE_IDS = {"cylinderPistonCranktrain", "cylinderHeadValveTrain", "engineOilPump", "injectorSet", "starterMotor"}
 local function applicableIds(vehicle)
     local ids = {"radiator", "alternator", "mainHydraulicPump", unpack(ENGINE_IDS)}
     if vehicle.hasTurbo then ids[#ids + 1] = "turbocharger" end
@@ -193,6 +193,8 @@ local function newVehicle(motor)
     function vehicle:removeBreakdown(...)
         for _, id in ipairs({...}) do spec.activeBreakdowns[id] = nil end
     end
+    function vehicle:hasBreakdown(id) return spec.activeBreakdowns[id] ~= nil end
+    function vehicle:addBreakdown(id) spec.activeBreakdowns[id] = {stage = 1}; return true end
     function vehicle:replaceADSComponent(...) return C.replaceComponent(self, ...) end
     function vehicle:replaceADSConsumable(key, quality)
         self.consumables[key] = {quality = quality, isNew = true}
@@ -234,6 +236,7 @@ equal(E.getKitName(vehicle, "engineSwap:3"), "Engine swap: Farmall 120 C, 120 hp
 local function partList(kitOption) return table.concat(E.getSwapPartIds(vehicle, kitOption), ",") end
 equal(partList():find("turbocharger"), nil, "the fitted engine has no turbocharger")
 equal(partList(option):find("turbocharger") ~= nil, true, "the bigger engine comes with one")
+equal(partList(option):find("starterMotor") ~= nil, true, "the starter motor goes with the engine")
 equal(partList(option):find("alternator"), nil, "the alternator stays in the vehicle")
 
 local offer = quote(vehicle, swap("3"))
@@ -330,9 +333,17 @@ end
 local spec = vehicle.spec_AdvancedDamageSystem
 spec.activeBreakdowns = {
     INJECTOR_SET_FAILURE = {componentId = "injectorSet", stage = 1},
-    RADIATOR_FAILURE = {componentId = "radiator", stage = 1}
+    RADIATOR_FAILURE = {componentId = "radiator", stage = 1},
+    FIELD_TRANSMISSION_TUNING = {stage = 1}
 }
+equal(E.isTuningReset(vehicle, "engineSwap:3"), false, "transmission tuning does not go with an engine")
+equal(E.isTuningReset(vehicle, "powertrainSwap:3"), true, "but with a powertrain")
+spec.activeBreakdowns.ENGINE_POWER_FIRMWARE = {stage = 1}
+equal(E.isTuningReset(vehicle, "engineSwap:3"), true, "engine firmware goes with the engine")
 runOrder(vehicle, TYPES.DEALER, {swap("3", PART_TYPES.PREMIUM)})
+equal(spec.activeBreakdowns.ENGINE_POWER_FIRMWARE, nil, "the new engine has the factory firmware")
+equal(spec.activeBreakdowns.FIELD_TRANSMISSION_TUNING ~= nil, true, "the transmission keeps its tuning")
+equal(E.isTuningReset(vehicle, "engineSwap:3"), false, "nothing is left to reset")
 for _, id in ipairs(E.getSwapPartIds(vehicle, option)) do
     local state = spec.components[id]
     equal(state ~= nil and state.resource, 1, id .. " is new")
@@ -751,8 +762,10 @@ local undecided = newVehicle(2)
 undecided.size, undecided.fluids = byHand.size, {motorOil = 0, coolant = 0}
 undecided.spec_AdvancedDamageSystem.workshopType = TYPES.PLAYER
 undecided.spec_AdvancedDamageSystem.components.injectorSet.resource = 0.8
+undecided.spec_AdvancedDamageSystem.activeBreakdowns.ENGINE_ECONOMY_FIRMWARE = {stage = 1}
 spawned, returned, paid = {}, {}, 0
 runOrder(undecided, TYPES.PLAYER, {removal()})
+equal(E.isTuningReset(undecided, "engineSwap:2"), true, "fitting it ends the tuning")
 local old = unitBox("old", spawned[1].engine.saveId, 100, {isUsed = true})
 old[SPEC].state.engineParts = spawned[1].parts
 g_currentMission.vehicleSystem.vehicles = {undecided, old}
@@ -761,6 +774,7 @@ near(undecided.spec_AdvancedDamageSystem.components.injectorSet.resource, 0.8, "
 equal(#E.getInstalledPartIds(undecided), #ENGINE_IDS, "and is back")
 equal(undecided.spec_AdvancedDamageSystem.pendingEngine, nil, "without a reload")
 equal(#returned + paid, 0, "and without other parts")
+equal(undecided:hasBreakdown("ENGINE_ECONOMY_FIRMWARE"), false, "but with the factory firmware")
 equal(old.isDeleted, true, "the pallet is gone")
 
 -- A workshop fits an engine into the vehicle all the same.
@@ -772,6 +786,19 @@ runOrder(undecided, TYPES.DEALER, {swap("3")})
 equal(#E.getInstalledPartIds(undecided) >= #ENGINE_IDS, true, "the dealer fits the new engine")
 equal(#spawned, 0, "and finds no old one")
 equal(undecided.spec_AdvancedDamageSystem.pendingEngine, "3", "the vehicle reloads with it")
+
+-- A used engine brings no used pump along: the one it requires is new.
+local pumped = newVehicle(2)
+pumped.size, pumped.fluids = byHand.size, {motorOil = 0, coolant = 0}
+local pumpedSpec = pumped.spec_AdvancedDamageSystem
+pumpedSpec.workshopType = TYPES.PLAYER
+runOrder(pumped, TYPES.PLAYER, {removal()})
+local worn = unitBox("worn", "4", 160, {isUsed = true, resource = 0.3})
+g_currentMission.vehicleSystem.vehicles = {pumped, worn}
+runOrder(pumped, TYPES.PLAYER, {fitting("4", worn)})
+near(pumpedSpec.components.injectorSet.resource, 0.3, "the used engine keeps its wear")
+equal(pumpedSpec.components.mainHydraulicPump.resource, 1, "the pump is new")
+equal(pumpedSpec.components.mainHydraulicPump.partType, PART_TYPES.OEM, "in a sold make")
 print("ADS_EngineSwapWorkOrder: fitting by hand passed")
 
 -- ==========================================================
@@ -785,7 +812,7 @@ g_i18n.formatMoney = function(_, amount) return "$" .. amount end
 AdvancedDamageSystem.STATES.UNKNOWN = "unknown"
 ADS_WorkshopDialog = {
     getComponentStatusView = function(_, _, id) return {text = "status " .. id, statusId = "ok"} end,
-    getEngineRequiredPartsText = function(_, kitId) return kitId == "engineSwap:4" and "needs more" or nil end
+    getEngineSwapNotes = function(_, kitId) return kitId == "engineSwap:4" and {"resets", "needs more"} or {} end
 }
 dofile("gui/hud/ADS_ServicePointHud.lua")
 local wheel
@@ -849,12 +876,12 @@ local plain, needy = byTarget["engineSwap:3"], byTarget["engineSwap:4"]
 equal(plain.text, "Farmall 120 C, 120 hp", "the smaller one by name")
 equal(plain.sectorText, "120 hp", "and by power")
 equal(plain.price, 0, "it costs nothing")
-equal(plain.requiredText, nil, "and needs nothing else")
+equal(#plain.notes, 0, "and changes nothing else")
 near(needy.price, batteryPrice + pumpPrice, "the larger one costs its parts")
-equal(needy.requiredText, "needs more", "and says which")
 equal(needy.reason, nil, "it can be paid")
 equal(needy.realSeconds > plain.realSeconds, true, "and takes longer")
-equal(wheel.getWorkText("Fit", needy):find("$" .. (batteryPrice + pumpPrice), 1, true) ~= nil, true, "the card shows the price")
+equal(wheel.getWorkText("Fit", needy):find("$" .. (batteryPrice + pumpPrice) .. "  ·  resets  ·  needs more", 1, true) ~= nil,
+    true, "the card shows the price and says what for")
 farm.getBalance = function() return 10 end
 state, options = openInstall()
 equal(state.allowed, true, "a farm without money can still fit the smaller one")
@@ -937,7 +964,8 @@ equal(M.isEngineSwapTopUp(alone, oilTopUp), false, "but not for an engine alone"
 -- The dealer's order: other gearbox parts, every fluid out.
 valtraSpec.activeBreakdowns = {
     POWERSHIFT_GEAR_SET_FAILURE = {componentId = "powershiftGearSet", stage = 1},
-    PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1}
+    PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1},
+    ENGINE_ECONOMY_FIRMWARE = {stage = 1}, TRANSPORT_TRANSMISSION_TUNING = {stage = 1}
 }
 disposed = {}
 runOrder(dealerValtra, TYPES.DEALER, {whole})
@@ -949,6 +977,8 @@ equal(valtraSpec.components.turbocharger.resource, 1, "the larger engine has a t
 equal(valtraSpec.components.mainHydraulicPump.resource, 0.4, "the hydraulic pump stays")
 equal(valtraSpec.activeBreakdowns.POWERSHIFT_GEAR_SET_FAILURE, nil, "gearbox faults leave with it")
 equal(valtraSpec.activeBreakdowns.PUMP_FAILURE ~= nil, true, "others stay")
+equal(valtraSpec.activeBreakdowns.ENGINE_ECONOMY_FIRMWARE, nil, "the engine is untuned")
+equal(valtraSpec.activeBreakdowns.TRANSPORT_TRANSMISSION_TUNING, nil, "and so is the transmission")
 for _, key in ipairs({"motorOil", "coolant", "transmissionHydraulicOil"}) do
     equal(dealerValtra.fluids[key], 0, key .. " is drained")
 end

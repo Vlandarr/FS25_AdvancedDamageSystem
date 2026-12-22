@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Silnik i skrzynia biegów"/>
         <text name="ads_powertrain_swap_kit" text="Wymiana silnika i skrzyni biegów: %s"/>
         <text name="ads_powertrain_swap_unit" text="Silnik i skrzynia biegów: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Skrzynia biegów"/>
         <text name="ads_ws_additional_section_engine_swap" text="Wymiana silnika"/>
         <text name="ads_ws_engine_swap_description" text="Wymienia kompletny silnik.&#10;Dostarczany bez oleju silnikowego i płynu chłodniczego."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Wymiana silnika i skrzyni biegów"/>
         <text name="ads_ws_powertrain_swap_description" text="Wymienia silnik i skrzynię biegów.&#10;Dostarczany bez oleju silnikowego, płynu chłodniczego i oleju przekładniowego."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ten silnik wymaga także: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Przywraca fabryczne ustawienia tuningu."/>
         <text name="ads_ws_progress_action_swap_engine" text="wymiana silnika"/>
         <text name="ads_ws_progress_action_remove_engine" text="demontaż silnika"/>
         <text name="ads_ws_progress_action_install_engine" text="montaż silnika"/>

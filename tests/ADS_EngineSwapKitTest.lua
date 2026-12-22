@@ -315,8 +315,10 @@ equal(table.concat(ids, ","), "engineSwap:a1,engineSwap:a2,powertrainSwap:a1,pow
 local fitted, direct, large = entries[3], entries[4], entries[5]
 equal(fitted.isInstalled, true, "the fitted powertrain is marked")
 equal(direct.isInstalled, false, "another is not")
-equal(direct.name, "Powertrain swap: T155 Direct, 155 hp", "a name with its transmission stays")
-equal(large.name, "Powertrain swap: T195 Direct, 195 hp", "a name without gets it")
+equal(direct.name, "Engine swap: T155 Direct, 155 hp", "a name with its transmission stays")
+equal(large.name, "Engine swap: T195 Direct, 195 hp", "a name without gets it")
+equal(tostring(direct.engine.hasTransmission) .. "," .. tostring(entries[2].engine.hasTransmission), "true,false",
+    "the menu tells them apart")
 equal(entries[2].name, "Engine swap: T195, 195 hp", "an engine kit keeps the option name")
 equal(direct.iconId, "engineSwap", "one icon for both")
 local function gearbox(entry) return table.concat(entry.partIds, ",", #partIds + 1) end
@@ -347,6 +349,7 @@ equal(E.isUnitForKit(valtra, unitState("zz", 195, true), "powertrainSwap:d2"), f
 equal(E.isUnitForKit(valtra, unitState("d2", 195, true), "cvtVariator"), false, "nor does it for a part")
 equal(E.getKitOption(valtra, "powertrainSwap:x1"), nil, "an unknown transmission is no powertrain")
 equal(E.getKitUnitName(valtra, "powertrainSwap:a2"), "Powertrain: T195 Active, 195 hp", "name of the unit")
+equal(E.getKitName(valtra, "powertrainSwap:a2"), "Powertrain swap: T195 Active, 195 hp", "and of the work, in the log")
 
 -- A used unit of the fitted transmission is offered where one lies.
 ADS_SparePartsBox.isCompatible = function(box, vehicle, kitId) return E.isUnitForKit(vehicle, box, kitId) end

@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Motor ve şanzıman"/>
         <text name="ads_powertrain_swap_kit" text="Motor ve şanzıman değişimi: %s"/>
         <text name="ads_powertrain_swap_unit" text="Motor ve şanzıman: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Şanzıman"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motor değişimi"/>
         <text name="ads_ws_engine_swap_description" text="Motorun tamamını değiştirir.&#10;Motor yağı ve soğutma sıvısı olmadan gelir."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Motor ve şanzıman değişimi"/>
         <text name="ads_ws_powertrain_swap_description" text="Motoru ve şanzımanı değiştirir.&#10;Motor yağı, soğutma sıvısı ve şanzıman yağı olmadan gelir."/>
         <text name="ads_ws_engine_swap_required_parts" text="Bu motor için ayrıca gerekli: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Ayarları standart değerlere döndürür."/>
         <text name="ads_ws_progress_action_swap_engine" text="motor değişimi"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor sökümü"/>
         <text name="ads_ws_progress_action_install_engine" text="motor montajı"/>

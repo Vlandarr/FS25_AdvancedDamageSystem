@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Engine and transmission"/>
         <text name="ads_powertrain_swap_kit" text="Engine and transmission swap: %s"/>
         <text name="ads_powertrain_swap_unit" text="Engine and transmission: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Transmission"/>
         <text name="ads_ws_additional_section_engine_swap" text="Engine swap"/>
         <text name="ads_ws_engine_swap_description" text="Replaces the complete engine.&#10;Comes without engine oil and coolant."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Engine and transmission swap"/>
         <text name="ads_ws_powertrain_swap_description" text="Replaces engine and transmission.&#10;Comes without engine oil, coolant and transmission oil."/>
         <text name="ads_ws_engine_swap_required_parts" text="This engine also needs: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Resets tuning to stock settings."/>
         <text name="ads_ws_progress_action_swap_engine" text="engine swap"/>
         <text name="ads_ws_progress_action_remove_engine" text="engine removal"/>
         <text name="ads_ws_progress_action_install_engine" text="engine installation"/>

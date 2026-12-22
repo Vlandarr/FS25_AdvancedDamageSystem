@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Motor und Getriebe"/>
         <text name="ads_powertrain_swap_kit" text="Tausch von Motor und Getriebe: %s"/>
         <text name="ads_powertrain_swap_unit" text="Motor und Getriebe: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Getriebe"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motortausch"/>
         <text name="ads_ws_engine_swap_description" text="Ersetzt den kompletten Motor.&#10;Kommt ohne Motoröl und Kühlmittel."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Tausch von Motor und Getriebe"/>
         <text name="ads_ws_powertrain_swap_description" text="Ersetzt Motor und Getriebe.&#10;Kommt ohne Motoröl, Kühlmittel und Getriebeöl."/>
         <text name="ads_ws_engine_swap_required_parts" text="Dieser Motor braucht außerdem: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Setzt das Tuning auf Serieneinstellungen zurück."/>
         <text name="ads_ws_progress_action_swap_engine" text="Motortausch"/>
         <text name="ads_ws_progress_action_remove_engine" text="Motor-Ausbau"/>
         <text name="ads_ws_progress_action_install_engine" text="Motor-Einbau"/>

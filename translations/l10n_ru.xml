@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Двигатель и трансмиссия"/>
         <text name="ads_powertrain_swap_kit" text="Замена двигателя и трансмиссии: %s"/>
         <text name="ads_powertrain_swap_unit" text="Двигатель и трансмиссия: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Трансмиссия"/>
         <text name="ads_ws_additional_section_engine_swap" text="Замена двигателя"/>
         <text name="ads_ws_engine_swap_description" text="Заменяет двигатель целиком.&#10;Поставляется без моторного масла и охлаждающей жидкости."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Замена двигателя и трансмиссии"/>
         <text name="ads_ws_powertrain_swap_description" text="Заменяет двигатель и трансмиссию.&#10;Поставляется без моторного масла, охлаждающей жидкости и трансмиссионного масла."/>
         <text name="ads_ws_engine_swap_required_parts" text="Этому двигателю также нужны: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Возвращает штатные настройки вместо тюнинга."/>
         <text name="ads_ws_progress_action_swap_engine" text="замена двигателя"/>
         <text name="ads_ws_progress_action_remove_engine" text="снятие двигателя"/>
         <text name="ads_ws_progress_action_install_engine" text="установка двигателя"/>

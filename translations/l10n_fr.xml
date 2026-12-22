@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Moteur et transmission"/>
         <text name="ads_powertrain_swap_kit" text="Échange moteur et transmission : %s"/>
         <text name="ads_powertrain_swap_unit" text="Moteur et transmission : %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Transmission"/>
         <text name="ads_ws_additional_section_engine_swap" text="Échange moteur"/>
         <text name="ads_ws_engine_swap_description" text="Remplace le moteur complet.&#10;Livré sans huile moteur ni liquide de refroidissement."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Échange moteur et transmission"/>
         <text name="ads_ws_powertrain_swap_description" text="Remplace le moteur et la transmission.&#10;Livré sans huile moteur, liquide de refroidissement ni huile de transmission."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ce moteur nécessite aussi : %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Rétablit les réglages d’origine."/>
         <text name="ads_ws_progress_action_swap_engine" text="échange du moteur"/>
         <text name="ads_ws_progress_action_remove_engine" text="dépose du moteur"/>
         <text name="ads_ws_progress_action_install_engine" text="montage du moteur"/>

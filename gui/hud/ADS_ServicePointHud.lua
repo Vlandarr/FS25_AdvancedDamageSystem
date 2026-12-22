@@ -1965,7 +1965,7 @@ function wrench.addEngineDetails(target, section, options, installState, invento
             end
             option.realSeconds, option.price = work.realSeconds or 0, work.price
             option.reason = not work.allowed and work.reason or nil
-            option.requiredText = ADS_WorkshopDialog.getEngineRequiredPartsText(target, option.targetId)
+            option.notes = ADS_WorkshopDialog.getEngineSwapNotes(target, option.targetId)
             installState.allowed = installState.allowed or work.allowed
         end
     end
@@ -5149,13 +5149,16 @@ function wrench.drawZone(point, selected)
     drawLabel(point.x, labelY, g_i18n:getText(point.title), 1, 0.017, detail, warning == nil and CREAM or nil)
 end
 
--- A job with its time, its price and the parts it brings, as the card notes it.
+-- A job with its time, its price and what else it changes, as the card notes it.
 function wrench.getWorkText(label, work)
     local text = label .. ": " .. ADS_PlayerWorkshop.formatRealDuration(work.realSeconds or 0)
     if (work.price or 0) > 0 then
         text = text .. "  ·  " .. g_i18n:formatMoney(work.price, 0, true, false)
     end
-    return work.requiredText ~= nil and text .. "  ·  " .. work.requiredText or text
+    for _, note in ipairs(work.notes or {}) do
+        text = text .. "  ·  " .. note
+    end
+    return text
 end
 
 -- Both repair wheels share the component marker and card. The purchase

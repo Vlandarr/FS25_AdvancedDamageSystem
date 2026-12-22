@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="Motor en transmissie"/>
         <text name="ads_powertrain_swap_kit" text="Ruil van motor en transmissie: %s"/>
         <text name="ads_powertrain_swap_unit" text="Motor en transmissie: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ Transmissie"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motorruil"/>
         <text name="ads_ws_engine_swap_description" text="Vervangt de complete motor.&#10;Wordt geleverd zonder motorolie en koelvloeistof."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="Ruil van motor en transmissie"/>
         <text name="ads_ws_powertrain_swap_description" text="Vervangt motor en transmissie.&#10;Wordt geleverd zonder motorolie, koelvloeistof en transmissieolie."/>
         <text name="ads_ws_engine_swap_required_parts" text="Deze motor heeft ook nodig: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="Zet tuning terug naar standaardinstellingen."/>
         <text name="ads_ws_progress_action_swap_engine" text="motorruil"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor demonteren"/>
         <text name="ads_ws_progress_action_install_engine" text="motor monteren"/>

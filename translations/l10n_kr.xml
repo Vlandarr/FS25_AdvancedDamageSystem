@@ -198,11 +198,13 @@
         <text name="ads_powertrain_swap_name" text="엔진 및 변속기"/>
         <text name="ads_powertrain_swap_kit" text="엔진 및 변속기 교체: %s"/>
         <text name="ads_powertrain_swap_unit" text="엔진 및 변속기: %s"/>
+        <text name="ads_powertrain_swap_badge" text="+ 변속기"/>
         <text name="ads_ws_additional_section_engine_swap" text="엔진 교체"/>
         <text name="ads_ws_engine_swap_description" text="엔진 전체를 교체합니다.&#10;엔진 오일과 냉각수 없이 제공됩니다."/>
         <text name="ads_ws_additional_section_powertrain_swap" text="엔진 및 변속기 교체"/>
         <text name="ads_ws_powertrain_swap_description" text="엔진과 변속기를 교체합니다.&#10;엔진 오일, 냉각수, 변속기 오일 없이 제공됩니다."/>
         <text name="ads_ws_engine_swap_required_parts" text="이 엔진에 추가로 필요한 부품: %s"/>
+        <text name="ads_ws_engine_swap_tuning_reset" text="튜닝이 기본 설정으로 초기화됩니다."/>
         <text name="ads_ws_progress_action_swap_engine" text="엔진 교체"/>
         <text name="ads_ws_progress_action_remove_engine" text="엔진 탈거"/>
         <text name="ads_ws_progress_action_install_engine" text="엔진 장착"/>

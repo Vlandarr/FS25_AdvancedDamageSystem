@@ -5342,8 +5342,8 @@ ADS_Config = {
         -- HP_RATE per hp above the reference engine (ADS_EngineSwap.getKitPrice).
         PARTS_DISCOUNT = 0.9,
         HP_RATE = 400,
-        -- Parts of the engine unit, where the vehicle has them. Starter,
-        -- alternator and cooling stay on the vehicle.
+        -- Parts of the engine unit, where the vehicle has them. Alternator and
+        -- cooling stay on the vehicle.
         PARTS = {
             "cylinderPistonCranktrain",
             "cylinderHeadValveTrain",
@@ -5354,7 +5354,8 @@ ADS_Config = {
             "glowPlugSet",
             "intakeAirHeater",
             "engineControlUnit",
-            "engineWiringHarness"
+            "engineWiringHarness",
+            "starterMotor"
         },
         -- Gearbox parts that go with the engine when both change as one unit,
         -- by transmission type (AdvancedDamageSystem.TRANSMISSION_TYPES). A

@@ -68,7 +68,8 @@
 --   1. the old engine leaves as one used unit with its parts' records, to
 --      where the workshop's removed parts go (a dealer keeps it);
 --   2. the parts of the new engine are installed, engine oil and coolant are
---      drained (a new engine comes empty);
+--      drained (a new engine comes empty), and its firmware is the factory
+--      one again, whatever was installed (isTuningReset);
 --   3. the required parts are replaced, each with its own log entry;
 --   4. the engine option is stored as pending (spec.pendingEngine).
 -- The order then runs to its end and is logged. Only afterwards the vehicle
@@ -95,7 +96,7 @@
 --   - it fits every vehicle of the model, but only as the very option it came
 --     from (save id), and its price reference is the cheapest option of all;
 --   - sold new are the options an engine swap cannot reach and the fitted one;
---   - the transmission oil is drained too;
+--   - the transmission oil is drained and its tuning is reset too;
 --   - it takes the place of both: with the engine out and gearbox parts still
 --     in, the vehicle takes an engine, or a powertrain once they are out.
 --
@@ -151,6 +152,10 @@ local ENGINE_FLUIDS = {"motorOil", "coolant"}
 -- The gearbox oil; tractors with a shared circuit use it in the hydraulics too.
 local POWERTRAIN_FLUIDS = {"motorOil", "coolant", "transmissionHydraulicOil"}
 local FLUID_RESIDUE_LITERS = 0.05
+-- Additional works that bring the factory state back: tuning belongs to the
+-- unit it was installed on and leaves with it.
+local ENGINE_RESET_WORKS = {"engineFactoryFirmware"}
+local POWERTRAIN_RESET_WORKS = {"engineFactoryFirmware", "transmissionFactoryReset"}
 -- Old parts that a new engine replaces lie this far (m) apart.
 local REPLACED_PART_SPACING = 0.6
 local REPLACED_PART_DROP_HEIGHT = 0.15
@@ -669,7 +674,8 @@ end
 --- Parts menu entries of the kits sold for a vehicle, one per swap target
 --- (the fitted engine included), then one per powertrain sold. Same shape as
 --- the other ADS_PartsShop catalog entries, plus name, iconId, engine
---- (identity), partIds and isInstalled for the fitted option.
+--- (identity), partIds and isInstalled for the fitted option. Both kinds have
+--- the same name: the menu marks a powertrain (engine.hasTransmission).
 function M.getKitEntries(vehicle, modelTarget, tiers)
     local entries = {}
     if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
@@ -679,7 +685,7 @@ function M.getKitEntries(vehicle, modelTarget, tiers)
         return entries
     end
     local function addEntries(options, reference, isPowertrain)
-        local nameKey = isPowertrain and "ads_powertrain_swap_kit" or "ads_engine_swap_kit"
+        local nameKey = "ads_engine_swap_kit"
         for _, option in ipairs(reference ~= nil and options or {}) do
             local partIds = M.getSwapPartIds(vehicle, option, isPowertrain)
             local entry = {
@@ -1326,6 +1332,33 @@ local function drainEngineFluids(vehicle, ctx, kitId)
     end
 end
 
+-- Factory works that undo the tuning a unit of the kit id leaves behind.
+local function getTuningResetWorks(vehicle, kitId)
+    local works = {}
+    for _, workId in ipairs(M.isPowertrainKit(kitId) and POWERTRAIN_RESET_WORKS or ENGINE_RESET_WORKS) do
+        if vehicle.hasBreakdown ~= nil and not ADS_Maintenance.isAdditionalWorkActive(vehicle, workId) then
+            works[#works + 1] = workId
+        end
+    end
+    return works
+end
+
+--- Whether fitting the unit of a kit id ends a tuning of the vehicle (both
+--- sides).
+function M.isTuningReset(vehicle, kitId)
+    return #getTuningResetWorks(vehicle, kitId) > 0
+end
+
+local function resetTuning(vehicle, ctx, kitId)
+    for _, workId in ipairs(getTuningResetWorks(vehicle, kitId)) do
+        local isReset, reason = ADS_Maintenance.applyAdditionalWork(vehicle, workId, ctx)
+        if not isReset then
+            Logging.warning("ADS: The engine swap of '%s' could not apply '%s': %s",
+                tostring(vehicle.configFileName), workId, tostring(reason))
+        end
+    end
+end
+
 -- Puts a removed engine down as a used unit, by default beside the vehicle.
 local function spawnRemovedEngine(vehicle, engine, parts, position)
     local spawned, message = ADS_SparePartsBox.spawnEngineBox(vehicle, engine, parts[1].tier, parts,
@@ -1383,6 +1416,7 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
         return false
     end
     drainEngineFluids(vehicle, ctx, procedure.targetId)
+    resetTuning(vehicle, ctx, procedure.targetId)
     if oldEngine ~= nil then
         returnOldEngine(vehicle, procedure, ctx, oldEngine, oldParts, position)
     end

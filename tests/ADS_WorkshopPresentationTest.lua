@@ -2975,6 +2975,16 @@ end)()
     assertTrue(cards.card3Description.value:find("needs: Battery", 1, true) ~= nil,
         "a card names the other parts its engine needs: " .. cards.card3Description.value)
     assertEqual(cards.card1Description.value:find("Battery", 1, true), nil, "other cards name none")
+    assertEqual(cards.card3Description.value:find("stock settings", 1, true), nil, "nor a tuning that is not there")
+    local savedReset = E.isTuningReset
+    E.isTuningReset = function() return true end
+    dialog:buildServiceData()
+    render()
+    assertTrue(cards.card3Description.value:find("Resets tuning to stock settings.\n→ This engine also needs: Battery", 1, true) ~= nil,
+        "a tuned vehicle is warned: " .. cards.card3Description.value)
+    E.isTuningReset = savedReset
+    dialog:buildServiceData()
+    render()
 
     -- A swap brings its oil and coolant along and locks conflicting work.
     local swapId = "provider_engineSwap_swapEngine_engineSwap:3"

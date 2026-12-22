@@ -354,7 +354,9 @@ end
     g_i18n.getText = function(_, key) return key .. (key == "ads_parts_engine_limit" and " %d" or "") end
     catalog = {{componentId = "radiator", prices = {OEM = 100}},
         {componentId = "engineSwap:1", engine = {}, isInstalled = true, name = "Engine 1", prices = {OEM = 900}},
-        {componentId = "engineSwap:2", engine = {}, name = "Engine 2", prices = {OEM = 950}}}
+        {componentId = "engineSwap:2", engine = {}, name = "Engine 2", prices = {OEM = 950}},
+        {componentId = "powertrainSwap:1", engine = {hasTransmission = true}, isInstalled = true, name = "Engine 1", prices = {OEM = 1200}},
+        {componentId = "powertrainSwap:2", engine = {hasTransmission = true}, name = "Engine 2", prices = {OEM = 1300}}}
     local shown
     InfoDialog = {show = function(text) shown = text end}
     local function field()
@@ -406,10 +408,15 @@ end
     equal(message, "ads_parts_error_engineSeparate", "with the reason")
 
     -- Catalog rows: Add is off for the other kind and free again on reuse of
-    -- the cell; the fitted engine carries the Installed chip.
+    -- the cell; the fitted engine carries the Installed chip, an engine with
+    -- its transmission says so before it.
     local oldUtils, oldParts, badge = ADS_Utils, AdvancedDamageSystem, nil
-    ADS_Utils = {CONSUMABLE_SIZE_BADGES = {}, getTierBadge = function() return {} end, centerBadges = function() end,
-        applyNameBadges = function(_, badges) badge = badges[1].badge end}
+    local badgeTexts
+    ADS_Utils = {CONSUMABLE_SIZE_BADGES = {}, getTierBadge = function() return {text = "OEM"} end, centerBadges = function() end,
+        applyNameBadges = function(_, badges)
+            badge = badges[1].badge
+            badgeTexts = (badge ~= nil and badge.text or "-") .. "," .. (badges[2].badge ~= nil and badges[2].badge.text or "-")
+        end}
     AdvancedDamageSystem = {PART_TYPES = {OEM = "oem"}}
     local cellElements = {}
     local cell = {getAttribute = function(_, name)
@@ -430,8 +437,57 @@ end
     d:populateCatalogCell(catalog[3], cell)
     equal(cellElements.addButton.disabled, false, "a reused row is free again")
     equal(badge, nil, "and drops the mark")
+    d:populateCatalogCell(catalog[4], cell)
+    equal(badgeTexts, "+ Transmission,Installed", "the fitted engine and transmission")
+    d:populateCatalogCell(catalog[5], cell)
+    equal(badgeTexts, "+ Transmission,-", "another one")
+    d.order = {["powertrainSwap:1"] = {tier = "OEM", count = 1}, ["engineSwap:1"] = {tier = "OEM", count = 1}}
+    d:populateOrderCell(catalog[4], cell)
+    equal(badgeTexts, "+ Transmission,OEM", "in the order the quality takes the second place")
+    d:populateOrderCell(catalog[2], cell)
+    equal(badgeTexts, "Installed,OEM", "an engine alone shows both")
     catalog, g_i18n.getText, ADS_Utils, AdvancedDamageSystem = oldCatalog, oldGetText, oldUtils, oldParts
     print("ADS_PartsDialog: separate engine orders passed")
+end)()
+
+-- The name gives way to the chips behind it, on the real badge layout. One
+-- pixel is 0.001 of the screen here and a character is 5 pixels wide.
+;(function()
+    local oldUtils, oldGuiUtils = ADS_Utils, GuiUtils
+    GuiUtils = {getNormalizedScreenValues = function(text)
+        local x, y = text:match("([%d%.%-]+)px ([%d%.%-]+)px")
+        return {x * 0.001, y * 0.001}
+    end}
+    dofile("scripts/ADS_Utils.lua")
+    local function element()
+        return {position = {0, 0}, size = {0, 0}, setText = function(self, text) self.text = text end,
+            getTextWidth = function(self) return #self.text * 0.005 end,
+            setPosition = function(self, x, y) self.position = {x, y} end,
+            setSize = function(self, x, y) self.size = {x or self.size[1], y or self.size[2]} end,
+            setVisible = function(self, visible) self.visible = visible end}
+    end
+    local function pixels(value) return math.floor(value * 1000 + 0.5) end
+    local name, first, second = element(), {element = element(), textElement = element()}, {element = element(), textElement = element()}
+    local layout = {NAME_X = 52, NAME_WIDTH = 270, MAX_RIGHT = 330, HEIGHT = 12, PADDING = 4, GAP = 6, MIN_WIDTH = 18}
+    name.size = {0.27, 0.04}
+    name:setText(string.rep("n", 60))
+    first.badge, second.badge = {text = string.rep("a", 14), color = {0, 0, 0, 1}}, {text = string.rep("b", 9), color = {0, 0, 0, 1}}
+    ADS_Utils.applyNameBadges(name, {first, second}, layout)
+    equal(pixels(second.element.position[1] + second.element.size[1]), 330, "the chips end at the column")
+    equal(pixels(first.element.position[1]), 193, "one behind the other")
+    equal(pixels(name.size[1]), 135, "and a long name ends before them")
+    equal(pixels(name.size[2]), 40, "with its height")
+    name:setText("short")
+    ADS_Utils.applyNameBadges(name, {first, second}, layout)
+    equal(pixels(first.element.position[1]), 83, "chips follow a short name")
+    first.badge, second.badge = nil, nil
+    ADS_Utils.applyNameBadges(name, {first, second}, layout)
+    equal(pixels(name.size[1]), 270, "a reused row without chips has the whole width")
+    name.size, layout.NAME_WIDTH, first.badge = {0.3, 0.04}, nil, {text = "M", color = {0, 0, 0, 1}}
+    ADS_Utils.applyNameBadges(name, {first, second}, layout)
+    equal(pixels(name.size[1]), 300, "other dialogs keep their names as they are")
+    ADS_Utils, GuiUtils = oldUtils, oldGuiUtils
+    print("ADS_PartsDialog: chips behind the name passed")
 end)()
 
 -- The original one-byte delivery field carries both choices. Only a
