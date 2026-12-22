@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Kwaliteit"/>
         <text name="ads_spare_parts_reserved" text="Gereserveerd"/>
         <text name="ads_spare_parts_reserved_order" text="Werkorder nr. %d"/>
+        <text name="ads_engine_swap_name" text="Motor"/>
+        <text name="ads_engine_swap_kit" text="Motorruil: %s"/>
+        <text name="ads_engine_swap_unit" text="Motor: %s"/>
+        <text name="ads_engine_swap_hp" text="%d pk"/>
+        <text name="ads_engine_swap_hp_listed" text="(opgegeven %d pk)"/>
+        <text name="ads_engine_swap_parts" text="Inbegrepen onderdelen"/>
         <text name="ads_spare_parts_sample" text="Voorbeeld"/>
         <text name="ads_parts_button" text="Onderdelen"/>
         <text name="ads_parts_title" text="Reserveonderdelen"/>

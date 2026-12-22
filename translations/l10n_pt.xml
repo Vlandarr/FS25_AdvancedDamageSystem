@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Qualidade"/>
         <text name="ads_spare_parts_reserved" text="Reservada"/>
         <text name="ads_spare_parts_reserved_order" text="Ordem de trabalho n.º %d"/>
+        <text name="ads_engine_swap_name" text="Motor"/>
+        <text name="ads_engine_swap_kit" text="Troca de motor: %s"/>
+        <text name="ads_engine_swap_unit" text="Motor: %s"/>
+        <text name="ads_engine_swap_hp" text="%d cv"/>
+        <text name="ads_engine_swap_hp_listed" text="(indicados %d cv)"/>
+        <text name="ads_engine_swap_parts" text="Peças incluídas"/>
         <text name="ads_spare_parts_sample" text="Amostra"/>
         <text name="ads_parts_button" text="Peças"/>
         <text name="ads_parts_title" text="Peças sobresselentes"/>

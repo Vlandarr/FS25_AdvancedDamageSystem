@@ -449,6 +449,12 @@ assert(Box.getItemKind(largeBox, copy) == Box.KIND.PARTS_BOX, "large boxes fit t
 assert(Box.getItemKind(mediumBox, copy) == Box.KIND.PARTS_BOX, "medium boxes fit the pallet")
 assert(select(2, Box.getItemKind({box = {width = 0.8, height = 0.6, length = 0.5, reserved = true}}, copy))
     == Box.FEEDBACK.RESERVED, "a reserved box stays with its order")
+-- An engine unit is a pallet itself, whatever size it claims.
+local engineUnit = {box = {isEngine = true, width = sizes.S.width, height = sizes.S.height, length = sizes.S.length}}
+for _, container in ipairs({toolBox, copy}) do
+    local kind, reason = Box.getItemKind(engineUnit, container)
+    assert(kind == nil and reason == Box.FEEDBACK.NOT_ALLOWED, "no container takes an engine unit")
+end
 ADS_SparePartsBox = nil
 
 -- Parts only: tools and grease cartridges stay out of the pallet.

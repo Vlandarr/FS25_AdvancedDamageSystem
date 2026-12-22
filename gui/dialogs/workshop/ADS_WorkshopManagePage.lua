@@ -557,6 +557,8 @@ local function getStorageEntryName(entry, consumableNames)
         return text(ADS_PlayerWorkshop.STOCK_NAME_KEYS[entry.key] or entry.key, entry.key)
     elseif entry.group == "consumables" then
         return text(consumableNames[entry.key] or entry.key, entry.key)
+    elseif ADS_SparePartsBox ~= nil and entry.key == ADS_SparePartsBox.ENGINE_ID then
+        return text("ads_engine_swap_name", "Engine")
     end
     local definition = ADS_Components ~= nil and ADS_Components.getComponentDefinition ~= nil
         and ADS_Components.getComponentDefinition(entry.key) or nil
@@ -620,7 +622,8 @@ local function sortDetails(entry)
         details[#details + 1] = line
     end
     table.sort(details, function(a, b)
-        local nameA, nameB = tostring(a.vehicleName or ""), tostring(b.vehicleName or "")
+        local nameA = tostring(a.vehicleName or "") .. tostring(a.engineName or "")
+        local nameB = tostring(b.vehicleName or "") .. tostring(b.engineName or "")
         if nameA ~= nameB then
             return nameA < nameB
         end
@@ -633,6 +636,15 @@ local function sortDetails(entry)
     return details
 end
 
+-- A boxed part names its vehicle, an engine unit its engine as well.
+local function getDetailName(entry, line)
+    if entry.kind ~= "box" then
+        return ""
+    end
+    local name = tostring(line.vehicleName or "")
+    return line.engineName ~= nil and name .. " · " .. line.engineName or name
+end
+
 local function buildStorageDetailRow(entry, line)
     local sizeBadge, tierBadge = getDetailBadges(entry, line)
     local amount = formatStorageAmount(entry.kind, line.amount)
@@ -641,7 +653,7 @@ local function buildStorageDetailRow(entry, line)
     end
     return {
         template = "storageDetailTemplate",
-        name = entry.kind == "box" and tostring(line.vehicleName or "") or "",
+        name = getDetailName(entry, line),
         sizeBadge = sizeBadge,
         tierBadge = tierBadge,
         amount = amount

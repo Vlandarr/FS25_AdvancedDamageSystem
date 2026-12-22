@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<i3D xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="enginePallet" version="1.6" xsi:noNamespaceSchemaLocation="http://i3d.giants.ch/schema/i3d-1.6.xsd">
+    <Files>
+        <File fileId="4" filename="../../images/textures/triWallPallet/enginePallet_diffuse.dds" />
+        <File fileId="5" filename="../../images/textures/triWallPallet/triWallPallet_normal.dds" />
+        <File fileId="6" filename="../../images/textures/triWallPallet/triWallPallet_vmask.dds" />
+        <File fileId="7" filename="$data/shaders/vehicleShader.xml" />
+        <File fileId="9" filename="$data/shared/default_normal.png" />
+        <File fileId="10" filename="$data/shared/white_diffuse.png" />
+        <File fileId="11" filename="$data/shared/default_specular.png" />
+        <File fileId="12" filename="../../images/textures/sparePartsBox/blank.dds" />
+        <File fileId="13" filename="../../images/textures/sparePartsBox/label_oem.dds" />
+        <File fileId="14" filename="../../images/textures/airFilterBox/airFilterBox_label_vmask.dds" />
+        <File fileId="15" filename="$data/shared/detailLibrary/nonMetallic/default_specular.png" />
+    </Files>
+    <Materials>
+        <Material name="ADS Pallet and Carton" materialId="2" customShaderId="7">
+            <Texture fileId="4" />
+            <Normalmap fileId="5" />
+            <Glossmap fileId="6" />
+            <CustomParameter name="scratches_dirt_snow_wetness" value="0 0 0 0" />
+            <CustomParameter name="dirtColor" value="0.20 0.14 0.08" />
+            <CustomParameter name="smoothnessScale" value="0.25" />
+            <CustomParameter name="metalnessScale" value="0" />
+            <CustomParameter name="porosity" value="0.65" />
+            <Custommap name="detailNormal" fileId="9" />
+            <Custommap name="detailDiffuse" fileId="10" />
+            <Custommap name="detailSpecular" fileId="11" />
+        </Material>
+        <Material name="Collision" materialId="1" diffuseColor="0.0509804 0.431373 0.568627 1" emissiveColor="1 1 1 1" specularColor="0.101961 1 0" />
+        <Material name="paper" materialId="3" alphaBlending="false" specularColor="0.1 1 0" customShaderId="7">
+            <Texture fileId="13" />
+            <Glossmap fileId="14" />
+            <CustomParameter name="scratches_dirt_snow_wetness" value="0 0 0 0" />
+            <CustomParameter name="dirtColor" value="0.20 0.14 0.08" />
+            <CustomParameter name="smoothnessScale" value="0.4" />
+            <CustomParameter name="metalnessScale" value="0" />
+            <CustomParameter name="porosity" value="0.65" />
+            <Custommap name="detailDiffuse" fileId="10" />
+            <Custommap name="detailNormal" fileId="9" />
+            <Custommap name="detailSpecular" fileId="15" />
+        </Material>
+        <Material name="brand" materialId="4" alphaBlending="false" specularColor="0.1 1 0">
+            <Texture fileId="12" />
+        </Material>
+    </Materials>
+    <!-- Meshes, collisions and shape ids of the tri-wall pallet; a new export of that file must keep the ids. -->
+    <Shapes externalShapesFile="../triWallPallet/triWallPallet.i3d.shapes" />
+    <Scene>
+        <Shape name="enginePallet" shapeId="1" dynamic="true" compound="true" collisionFilterGroup="0x10004" collisionFilterMask="0xfe3ffb83" staticFriction="1" dynamicFriction="1" density="0.07" clipDistance="150" nodeId="15" castsShadows="false" receiveShadows="false" nonRenderable="true" materialIds="1">
+            <Shape name="visual" translation="0 0.669 0" shapeId="8" nodeId="22" castsShadows="true" receiveShadows="true" materialIds="2">
+                <Shape name="bottomTray" translation="0 -0.4745 0" shapeId="2" nodeId="16" castsShadows="true" receiveShadows="true" materialIds="2" />
+                <Shape name="fittedLid" translation="0 0.4855 0" shapeId="4" nodeId="18" castsShadows="true" receiveShadows="true" materialIds="2" />
+                <Shape name="greenPalletStraps" translation="0 -0.669 0" shapeId="7" nodeId="21" castsShadows="true" receiveShadows="true" materialIds="2" />
+                <Shape name="woodenBlockPallet" translation="0 -0.669 0" shapeId="11" nodeId="27" castsShadows="true" receiveShadows="true" materialIds="2" />
+            </Shape>
+            <Shape name="dynamicMountTrigger" translation="0 0.07 0" shapeId="3" kinematic="true" trigger="true" collisionFilterGroup="0x20000000" collisionFilterMask="0x20000" nodeId="17" castsShadows="false" receiveShadows="false" nonRenderable="true" materialIds="1" />
+            <Shape name="floorCollision01" translation="-0.3 0.0725 0" shapeId="5" compoundChild="true" collisionFilterGroup="0x10000" collisionFilterMask="0xfe3dfb83" staticFriction="1" dynamicFriction="1" density="0.07" nodeId="19" visibility="false" castsShadows="false" receiveShadows="false" nonRenderable="true" materialIds="1" />
+            <Shape name="floorCollision02" translation="0.3 0.0725 0" shapeId="6" compoundChild="true" collisionFilterGroup="0x10000" collisionFilterMask="0xfe3dfb83" staticFriction="1" dynamicFriction="1" density="0.07" nodeId="20" visibility="false" castsShadows="false" receiveShadows="false" nonRenderable="true" materialIds="1" />
+            <Shape name="tensionBeltNode" shapeId="9" nodeId="23" castsShadows="false" receiveShadows="false" nonRenderable="true" materialIds="1" />
+            <!-- Only carry the label materials; ADS_SparePartsBox builds the labels on the two label nodes. -->
+            <Shape name="panelTemplate" shapeId="8" collision="false" visibility="false" clipDistance="30" nodeId="30" materialIds="3" />
+            <Shape name="logoTemplate" shapeId="8" collision="false" visibility="false" clipDistance="30" nodeId="31" materialIds="4" />
+            <!-- Just off the carton's end faces, between its straps, facing outward. -->
+            <TransformGroup name="label1" translation="0.588 0.785 0" rotation="0 90 0" nodeId="32" />
+            <TransformGroup name="label2" translation="-0.588 0.785 0" rotation="0 -90 0" nodeId="33" />
+        </Shape>
+    </Scene>
+</i3D>

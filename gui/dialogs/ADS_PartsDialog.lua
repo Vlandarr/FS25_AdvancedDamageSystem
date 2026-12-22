@@ -193,7 +193,7 @@ local function setIcon(cell, entry)
     if icon ~= nil then
         icon:setImageFilename(modDirectory
             .. (entry.isConsumable and CONSUMABLE_ICON_DIRECTORY or COMPONENT_ICON_DIRECTORY)
-            .. entry.componentId .. ".dds")
+            .. (entry.iconId or entry.componentId) .. ".dds")
     end
 end
 
@@ -201,7 +201,8 @@ end
 -- and, for an ordered part, the chosen quality.
 local function setName(cell, entry, tier)
     local name = cell:getAttribute("partName")
-    name:setText(getText(entry.nameKey, entry.componentId))
+    -- An engine swap kit names its engine.
+    name:setText(entry.name or getText(entry.nameKey, entry.componentId))
     name:setTextColor(unpack(TEXT_COLOR))
     local sizeColor = entry.grade ~= nil and ADS_Utils.CONSUMABLE_SIZE_BADGES[entry.grade] or nil
     ADS_Utils.applyNameBadges(name, {
@@ -652,12 +653,13 @@ function ADS_PartsDialog:getOrderTotal(items)
     if #items == 0 then
         return 0, 0, 0, 0
     end
-    local partsTotal, _, units = ADS_PartsShop.quoteOrder(self.vehicle, items, self.shopTarget)
+    local partsTotal, _, units, engineUnits = ADS_PartsShop.quoteOrder(self.vehicle, items, self.shopTarget)
     if partsTotal == nil then
         return nil
     end
     local fee, packagingFee = ADS_PartsShop.getOrderFees(self:getDelivery(),
-        self.shopTarget == nil and self.vehicle or nil, getBuyerFarmId(self.vehicle, self.shopTarget ~= nil), units)
+        self.shopTarget == nil and self.vehicle or nil, getBuyerFarmId(self.vehicle, self.shopTarget ~= nil), units,
+        engineUnits)
     if fee == nil then
         return nil
     end

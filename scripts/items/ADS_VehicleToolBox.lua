@@ -289,10 +289,15 @@ local function classifyItem(item, container)
         if ADS_SparePartsBox.isReserved(item) then
             return nil, M.FEEDBACK.RESERVED
         end
+        -- An engine unit is a pallet itself: no container takes it.
+        local state = ADS_SparePartsBox.getState(item)
+        if state ~= nil and state.isEngine then
+            return nil, M.FEEDBACK.NOT_ALLOWED
+        end
         if ADS_SparePartsBox.isLooseFilter(item) then
             return M.KIND.FILTER
         end
-        if isSmallBox(ADS_SparePartsBox.getState(item)) then
+        if isSmallBox(state) then
             return M.KIND.PARTS_BOX
         end
         local owner = container ~= nil and getLockerOwner(container) or nil
@@ -603,7 +608,8 @@ local function formatItemLabel(item, omitTierText)
         local state = ADS_SparePartsBox.getState(item)
         local definition = ADS_Components ~= nil and ADS_Components.getComponentDefinition ~= nil
             and ADS_Components.getComponentDefinition(state.componentId) or nil
-        local name = definition ~= nil and definition.name ~= nil and getText(definition.name) or item:getFullName()
+        local name = definition ~= nil and definition.name ~= nil and getText(definition.name)
+            or (state.isEngine and item:getName()) or item:getFullName()
         if state.vehicleName ~= nil and state.vehicleName ~= "" and not ADS_SparePartsBox.isLooseFilter(item) then
             return string.format("%s (%s)", name, state.vehicleName)
         end

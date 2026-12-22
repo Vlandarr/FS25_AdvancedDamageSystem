@@ -391,7 +391,10 @@ local function parseStoredItemStateXml(stateXml)
                         tier = string.upper(xmlFile:getValue(partKey .. "#tier") or "OEM"),
                         vehicleModel = xmlFile:getValue(partKey .. "#vehicleModel") or "",
                         resource = tonumber(xmlFile:getValue(partKey .. "#resource")),
-                        isUsed = xmlFile:getValue(partKey .. "#isUsed") == true
+                        isUsed = xmlFile:getValue(partKey .. "#isUsed") == true,
+                        isEngine = xmlFile:getValue(partKey .. "#isEngine") == true,
+                        engineName = xmlFile:getValue(partKey .. "#engineName"),
+                        engineHp = tonumber(xmlFile:getValue(partKey .. "#engineHp"))
                     }
                 end
 
@@ -422,7 +425,10 @@ local function parseStoredItemStateXml(stateXml)
             tier = string.upper(getObjectXmlAttribute(stateXml, "adsSparePartsBox", "tier") or "OEM"),
             vehicleModel = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "vehicleModel") or "",
             resource = tonumber(getObjectXmlAttribute(stateXml, "adsSparePartsBox", "resource")),
-            isUsed = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "isUsed") == "true"
+            isUsed = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "isUsed") == "true",
+            isEngine = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "isEngine") == "true",
+            engineName = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "engineName"),
+            engineHp = tonumber(getObjectXmlAttribute(stateXml, "adsSparePartsBox", "engineHp"))
         }
     end
     local remainingCount = getObjectXmlAttribute(stateXml, "adsConsumablePack", "remainingCount")
@@ -1495,6 +1501,9 @@ local function buildStorageEntry(storageObject, placeable, category, referencePl
         local def = ADS_Components ~= nil and ADS_Components.getComponentDefinition ~= nil
             and part.componentId ~= nil and ADS_Components.getComponentDefinition(part.componentId) or nil
         local partName = def ~= nil and def.name ~= nil and getTextSafe(def.name, baseName) or baseName
+        if part.isEngine and ADS_EngineSwap ~= nil then
+            partName = ADS_EngineSwap.getUnitName(part.engineName, part.engineHp)
+        end
         entry.iconFilename = resolvePartIcon(subpath, part.componentId)
         local vehicleLabel = part.vehicleName or ""
         if part.brandName ~= nil and part.brandName ~= "" and part.brandName ~= "NONE"

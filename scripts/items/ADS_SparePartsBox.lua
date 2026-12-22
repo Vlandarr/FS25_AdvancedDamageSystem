@@ -43,6 +43,17 @@
 -- at creation.
 -- isUsed records removal even at full condition; legacy boxes also infer
 -- usage from their USED tier or carried wear/stress.
+-- An engine unit (isEngine, componentId ENGINE_ID) is a pallet holding a whole
+-- engine: the engine option's save id, name and hp, and one record per part
+-- (ENGINE_PART_FIELDS) with what a single removed part carries. The records
+-- follow the box fields in the savegame (so in pallet storage too) and in the
+-- initial stream, as a count and the records in order. The box's own
+-- resource, stress and defect flags summarize them: the mean resource, the
+-- highest stress, any defect. It matches no single component, so work orders
+-- for one part never take it. Its body (enginePallet.xml) is the tri-wall
+-- pallet without storage: drawn unscaled (no sourceSize), with a label of a
+-- fixed width on each of its label nodes. It is moved by forks or a crane,
+-- never by hand, and no part storage takes it.
 -- Resale delegates to the shared parts price/resource curve. The existing
 -- pallet activatable scan offers dealer handover or free local disposal.
 -- No ordering, installation or repair rules belong to this physical item.
@@ -56,6 +67,8 @@ local SAVE_KEY = g_currentModName .. ".adsSparePartsBox"
 local LOAD_PARAMETER = "adsSparePartsBox"
 M.FILTER_HAND_FILENAME = MOD_DIRECTORY .. "objects/sparePartsBox/looseFilterHand.xml"
 M.BOX_HAND_FILENAME = MOD_DIRECTORY .. "objects/sparePartsBox/partsBoxHand.xml"
+-- Component id of an engine unit; its body and icon use it too.
+M.ENGINE_ID = "engineSwap"
 local PREVIEW_XML_FILES = {
     S = "objects/sparePartsBox/sparePartsBoxS.xml",
     M = "objects/sparePartsBox/sparePartsBox.xml",
@@ -66,13 +79,15 @@ local PART_XML_FILES = {
     oilFilter = "objects/engineOilFilter/engineOilFilter.xml",
     fuelFilter = "objects/fuelFilter/fuelFilter.xml",
     hydraulicOilFilter = HYDRAULIC_FILTER_XML,
-    transmissionHydraulicOilFilter = HYDRAULIC_FILTER_XML
+    transmissionHydraulicOilFilter = HYDRAULIC_FILTER_XML,
+    [M.ENGINE_ID] = "objects/sparePartsBox/enginePallet.xml"
 }
 local FILTER_BODY_PAINT = {
     hydraulicOilFilter = {0.048, 0.158, 0.170},
     transmissionHydraulicOilFilter = {0.143, 0.171, 0.073}
 }
-local MODEL_NODES = {"visualNode", "collisionNode", "panelTemplate", "logoTemplate", "beltHullNode", "labelSurfaceNode"}
+local MODEL_NODES = {"visualNode", "collisionNode", "panelTemplate", "logoTemplate", "beltHullNode", "labelSurfaceNode",
+    "labelNode1", "labelNode2"}
 local LABEL_TEXTURES = {
     OEM = "label_oem.dds",
     AFTERMARKET = "label_aftermarket.dds",
@@ -105,8 +120,26 @@ local STATE_FIELDS = {
     {name = "defect", type = "BOOL", default = false, serverOnly = true},
     {name = "breakdowns", type = "STRING", default = "", serverOnly = true},
     -- Only the diagnosed result is public. The raw defect remains server-side.
+    {name = "defectRevealed", type = "BOOL", default = false},
+    {name = "isEngine", type = "BOOL", default = false},
+    {name = "motorConfigSaveId", type = "STRING", default = ""},
+    {name = "engineName", type = "STRING", default = ""},
+    -- 0: the engine option states no power.
+    {name = "engineHp", type = "FLOAT", default = 0}
+}
+-- Records of an engine unit's parts, with the same rules as STATE_FIELDS.
+local ENGINE_PART_FIELDS = {
+    {name = "componentId", type = "STRING", default = ""},
+    {name = "tier", type = "STRING", default = "OEM"},
+    {name = "resource", type = "FLOAT", default = 1},
+    {name = "stress", type = "FLOAT", default = 0},
+    {name = "defect", type = "BOOL", default = false, serverOnly = true},
+    {name = "breakdowns", type = "STRING", default = "", serverOnly = true},
     {name = "defectRevealed", type = "BOOL", default = false}
 }
+local ENGINE_PART_KEY = ".enginePart"
+local MAX_ENGINE_PARTS = 32
+local MAX_ENGINE_HP = 100000
 local RESERVED_VEHICLE_KEY = "#reservedVehicle"
 local RESERVED_ORDER_KEY = "#reservedOrder"
 -- Saves written before 08.10.2026 repeated the specialization key: the game
@@ -133,6 +166,34 @@ local function normalizePartCondition(value)
     return math.min(value, 1)
 end
 
+local function normalizeTier(tier)
+    tier = string.upper(tostring(tier or ""))
+    if LABEL_TEXTURES[tier] == nil or ADS_Config.COMPONENTS.PART_TIERS[tier] == nil then
+        return "OEM"
+    end
+    return tier
+end
+
+-- Detached, valid copies of engine part records; records without a part id
+-- are dropped.
+local function normalizeEngineParts(records)
+    local parts = {}
+    for _, record in ipairs(type(records) == "table" and records or {}) do
+        if type(record.componentId) == "string" and record.componentId ~= "" and #parts < MAX_ENGINE_PARTS then
+            parts[#parts + 1] = {
+                componentId = record.componentId,
+                tier = normalizeTier(record.tier),
+                resource = finiteNumber(record.resource, 1, 0, 1),
+                stress = finiteNumber(record.stress, 0, 0, 1),
+                defect = record.defect == true,
+                breakdowns = type(record.breakdowns) == "string" and record.breakdowns or "",
+                defectRevealed = record.defectRevealed == true
+            }
+        end
+    end
+    return parts
+end
+
 local function normalizeState(values)
     local state = {}
     local config = getConfig()
@@ -147,6 +208,8 @@ local function normalizeState(values)
             state[field.name] = value == nil and field.default or value == true
         elseif field.name == "resource" or field.name == "stress" then
             state[field.name] = normalizePartCondition(value)
+        elseif field.name == "engineHp" then
+            state[field.name] = finiteNumber(value, field.default, 0, MAX_ENGINE_HP)
         else
             local isMass = field.name == "mass"
             state[field.name] = finiteNumber(value, field.default,
@@ -154,9 +217,9 @@ local function normalizeState(values)
                 isMass and config.MAX_MASS_KG or config.MAX_DIMENSION)
         end
     end
-    state.tier = string.upper(state.tier)
-    if LABEL_TEXTURES[state.tier] == nil or ADS_Config.COMPONENTS.PART_TIERS[state.tier] == nil then
-        state.tier = "OEM"
+    state.tier = normalizeTier(state.tier)
+    if state.isEngine then
+        state.engineParts = normalizeEngineParts(values.engineParts)
     end
     return state
 end
@@ -173,20 +236,90 @@ local function initializePartCondition(state)
     if state.stress == -1 then state.stress = initial.stress end
 end
 
-local function readState(readValue, isStream)
+local function readFields(fields, readValue, isStream)
     local values = {}
-    for _, field in ipairs(STATE_FIELDS) do
+    for _, field in ipairs(fields) do
         if not isStream or not field.serverOnly then
             values[field.name] = readValue(field)
+        end
+    end
+    return values
+end
+
+local function writeFields(fields, values, writeValue, isStream)
+    for _, field in ipairs(fields) do
+        if not isStream or not field.serverOnly then
+            writeValue(field, values[field.name])
+        end
+    end
+end
+
+local function readXMLState(xmlFile, key)
+    local function reader(baseKey)
+        return function(field)
+            return xmlFile:getValue(baseKey .. "#" .. field.name, field.default)
+        end
+    end
+    local values = readFields(STATE_FIELDS, reader(key))
+    if values.isEngine == true then
+        values.engineParts = {}
+        for i = 0, MAX_ENGINE_PARTS - 1 do
+            local part = readFields(ENGINE_PART_FIELDS, reader(string.format("%s%s(%d)", key, ENGINE_PART_KEY, i)))
+            if part.componentId == "" then
+                break
+            end
+            values.engineParts[#values.engineParts + 1] = part
         end
     end
     return normalizeState(values)
 end
 
-local function writeState(state, writeValue, isStream)
-    for _, field in ipairs(STATE_FIELDS) do
-        if not isStream or not field.serverOnly then
-            writeValue(field, state[field.name])
+local function writeXMLState(xmlFile, key, state)
+    local function writer(baseKey)
+        return function(field, value)
+            xmlFile:setValue(baseKey .. "#" .. field.name, value)
+        end
+    end
+    writeFields(STATE_FIELDS, state, writer(key))
+    for i, part in ipairs(state.engineParts or {}) do
+        writeFields(ENGINE_PART_FIELDS, part, writer(string.format("%s%s(%d)", key, ENGINE_PART_KEY, i - 1)))
+    end
+end
+
+local function readStreamState(streamId)
+    local function read(field)
+        if field.type == "STRING" then
+            return streamReadString(streamId)
+        elseif field.type == "BOOL" then
+            return streamReadBool(streamId)
+        end
+        return streamReadFloat32(streamId)
+    end
+    local values = readFields(STATE_FIELDS, read, true)
+    if values.isEngine then
+        values.engineParts = {}
+        for i = 1, streamReadUInt8(streamId) do
+            values.engineParts[i] = readFields(ENGINE_PART_FIELDS, read, true)
+        end
+    end
+    return normalizeState(values)
+end
+
+local function writeStreamState(streamId, state)
+    local function write(field, value)
+        if field.type == "STRING" then
+            streamWriteString(streamId, value)
+        elseif field.type == "BOOL" then
+            streamWriteBool(streamId, value)
+        else
+            streamWriteFloat32(streamId, value)
+        end
+    end
+    writeFields(STATE_FIELDS, state, write, true)
+    if state.isEngine then
+        streamWriteUInt8(streamId, #state.engineParts)
+        for _, part in ipairs(state.engineParts) do
+            writeFields(ENGINE_PART_FIELDS, part, write, true)
         end
     end
 end
@@ -244,11 +377,19 @@ local function getPartIdNameKey(partId)
 end
 
 local function getPartNameKey(state)
+    if state.isEngine then
+        return "ads_engine_swap_name"
+    end
     return getPartIdNameKey(state.componentId) or "ads_spare_parts_box_name"
 end
 
 local function getPartName(state)
-    return getEnglishText(getPartNameKey(state))
+    local name = getEnglishText(getPartNameKey(state))
+    if state.isEngine then
+        return state.engineHp > 0 and string.format("%s %d hp", name, math.floor(state.engineHp + 0.5))
+            or string.format("%s %s", name, state.engineName)
+    end
+    return name
 end
 
 -- ==========================================================
@@ -266,15 +407,20 @@ function M.initSpecialization()
     for _, field in ipairs(MODEL_NODES) do
         schema:register(XMLValueType.NODE_INDEX, key .. "#" .. field, "Box " .. field)
     end
-    schema:register(XMLValueType.VECTOR_3, key .. "#sourceSize", "Source mesh width, height and length [m]")
+    schema:register(XMLValueType.VECTOR_3, key .. "#sourceSize", "Source mesh width, height and length [m]; unscaled without it")
     schema:register(XMLValueType.VECTOR_3, key .. "#physicalSize", "Baked collider width, height and length [m]")
     schema:register(XMLValueType.FLOAT, key .. "#labelRadius", "Radius of cylindrical lettering [m]")
+    schema:register(XMLValueType.FLOAT, key .. "#labelWidth", "Width of the labels on the label nodes [m]")
     schema:setXMLSpecializationType()
     for _, field in ipairs(STATE_FIELDS) do
         Vehicle.xmlSchemaSavegame:register(XMLValueType[field.type],
             "vehicles.vehicle(?)." .. SAVE_KEY .. "#" .. field.name, "Box " .. field.name)
         Vehicle.xmlSchemaSavegame:register(XMLValueType[field.type],
             "vehicles.vehicle(?)." .. LEGACY_SAVE_KEY .. "#" .. field.name, "Box " .. field.name .. " (legacy path)")
+    end
+    for _, field in ipairs(ENGINE_PART_FIELDS) do
+        Vehicle.xmlSchemaSavegame:register(XMLValueType[field.type],
+            "vehicles.vehicle(?)." .. SAVE_KEY .. ENGINE_PART_KEY .. "(?)#" .. field.name, "Engine part " .. field.name)
     end
     Vehicle.xmlSchemaSavegame:register(XMLValueType.STRING,
         "vehicles.vehicle(?)." .. SAVE_KEY .. RESERVED_VEHICLE_KEY, "uniqueId of the vehicle whose work order holds the box")
@@ -310,8 +456,11 @@ local function applyGeometry(vehicle)
     -- The XML filename selects a baked body. Saved or streamed dimensions can
     -- never make the label/visual disagree with that body's actual geometry.
     state.width, state.height, state.length = unpack(spec.physicalSize)
-    setScale(spec.visualNode, state.width / source[1], state.height / source[2], state.length / source[3])
-    setTranslation(spec.visualNode, 0, 0, 0)
+    local isScaled = source[1] ~= nil
+    if isScaled then
+        setScale(spec.visualNode, state.width / source[1], state.height / source[2], state.length / source[3])
+        setTranslation(spec.visualNode, 0, 0, 0)
+    end
     -- The baked XML mass is the physical floor of this size: boxes saved
     -- with the former 2 / 8 kg were too light for stable physics.
     if spec.minPhysicsMass == nil then
@@ -322,7 +471,7 @@ local function applyGeometry(vehicle)
         component.mrDefaultMass = component.defaultMass
     end
     setMass(component.node, component.defaultMass)
-    if vehicle.isServer then
+    if vehicle.isServer and isScaled then
         setCenterOfMass(component.node, 0, state.height * 0.5, 0)
     end
     vehicle.size.width, vehicle.size.height, vehicle.size.length = state.width, state.height, state.length
@@ -361,6 +510,12 @@ local function applyConditionVisuals(spec)
         setShaderParameter(node, "dirtColor", color[1], color[2], color[3], nil, false)
     end
     applyToNode(spec.visualNode, amount)
+    -- The engine pallet's lid, tray, straps and wood hang below its carton.
+    if spec.labelNode1 ~= nil then
+        for i = 0, getNumOfChildren(spec.visualNode) - 1 do
+            applyToNode(getChildAt(spec.visualNode, i), amount)
+        end
+    end
     applyToNode(spec.labelSurfaceNode, amount * settings.LABEL_DIRT_SCALE)
     for _, node in ipairs(spec.conditionLabelNodes or {}) do
         applyToNode(node, amount * settings.LABEL_DIRT_SCALE)
@@ -654,7 +809,7 @@ local function buildLabels(vehicle)
         updateHandLabels(spec, font)
         return true
     end
-    local width = state.width * 0.90
+    local width = spec.labelWidth or state.width * 0.90
     local height = width / LABEL_ASPECT
     local panelMaterial = getLabelMaterial(spec)
     local brand = g_brandManager ~= nil and g_brandManager:getBrandByName(state.brandName) or nil
@@ -667,10 +822,16 @@ local function buildLabels(vehicle)
                 MOD_DIRECTORY .. "images/textures/sparePartsBox/logo_backing.dds", true, true, false)
         end
     end
-    for _, side in ipairs({1, -1}) do
+    for index, side in ipairs({1, -1}) do
         local face = createGroup(spec.labelRoot, "labelFace", 0, state.height * 0.53,
             side * (state.length * 0.5 + 0.001))
         setRotation(face, 0, side == 1 and 0 or math.pi, 0)
+        local labelNode = spec["labelNode" .. index]
+        if labelNode ~= nil then
+            -- Label nodes lie directly under the body, like the label root.
+            setTranslation(face, getTranslation(labelNode))
+            setRotation(face, getRotation(labelNode))
+        end
         local panel = createPlane(face, font, panelMaterial, width, height, LABEL_LAYERS.PANEL)
         spec.conditionLabelNodes[#spec.conditionLabelNodes + 1] = panel
         if logoMaterial ~= nil then
@@ -724,6 +885,7 @@ function M:onLoad(savegame)
     spec.sourceSize = {self.xmlFile:getValue("vehicle.adsSparePartsBox#sourceSize")}
     spec.physicalSize = {self.xmlFile:getValue("vehicle.adsSparePartsBox#physicalSize")}
     spec.labelRadius = self.xmlFile:getValue("vehicle.adsSparePartsBox#labelRadius")
+    spec.labelWidth = self.xmlFile:getValue("vehicle.adsSparePartsBox#labelWidth")
     local initialState = self.vehicleLoadingData ~= nil
         and self.vehicleLoadingData:getCustomParameter(LOAD_PARAMETER) or nil
     spec.state = normalizeState(initialState)
@@ -735,9 +897,7 @@ function M:onLoad(savegame)
             and xmlFile:hasProperty(savegame.key .. "." .. LEGACY_SAVE_KEY .. "#componentId") then
             key = savegame.key .. "." .. LEGACY_SAVE_KEY
         end
-        spec.state = readState(function(field)
-            return savegame.xmlFile:getValue(key .. "#" .. field.name, field.default)
-        end)
+        spec.state = readXMLState(savegame.xmlFile, key)
         spec.reservation = normalizeReservation(
             savegame.xmlFile:getValue(key .. RESERVED_VEHICLE_KEY),
             savegame.xmlFile:getValue(key .. RESERVED_ORDER_KEY)
@@ -778,9 +938,7 @@ end
 -- key is already the specialization key (vehicles.vehicle(i).<SAVE_KEY>).
 function M:saveToXMLFile(xmlFile, key, usedModNames)
     local spec = self[SPEC]
-    writeState(spec.state, function(field, value)
-        xmlFile:setValue(key .. "#" .. field.name, value)
-    end)
+    writeXMLState(xmlFile, key, spec.state)
     if spec.reservation.vehicleId ~= "" then
         xmlFile:setValue(key .. RESERVED_VEHICLE_KEY, spec.reservation.vehicleId)
         xmlFile:setValue(key .. RESERVED_ORDER_KEY, spec.reservation.workOrderId)
@@ -798,27 +956,12 @@ local function readReservation(streamId)
 end
 
 function M:onWriteStream(streamId, connection)
-    writeState(self[SPEC].state, function(field, value)
-        if field.type == "STRING" then
-            streamWriteString(streamId, value)
-        elseif field.type == "BOOL" then
-            streamWriteBool(streamId, value)
-        else
-            streamWriteFloat32(streamId, value)
-        end
-    end, true)
+    writeStreamState(streamId, self[SPEC].state)
     writeReservation(self[SPEC], streamId)
 end
 
 function M:onReadStream(streamId, connection)
-    self[SPEC].state = readState(function(field)
-        if field.type == "STRING" then
-            return streamReadString(streamId)
-        elseif field.type == "BOOL" then
-            return streamReadBool(streamId)
-        end
-        return streamReadFloat32(streamId)
-    end, true)
+    self[SPEC].state = readStreamState(streamId)
     self[SPEC].reservation = readReservation(streamId)
     updateHandoverRegistration(self)
     applyGeometry(self)
@@ -846,7 +989,11 @@ function M:onReadUpdateStream(streamId, timestamp, connection)
 end
 
 function M:getName(superFunc)
-    return getLocalizedText(getPartNameKey(self[SPEC].state))
+    local state = self[SPEC].state
+    if state.isEngine then
+        return ADS_EngineSwap.getUnitName(state.engineName, state.engineHp)
+    end
+    return getLocalizedText(getPartNameKey(state))
 end
 
 function M:showInfo(superFunc, box)
@@ -856,6 +1003,9 @@ function M:showInfo(superFunc, box)
     box:addLine(getLocalizedText("ads_spare_parts_for_vehicle"), state.vehicleName)
     box:addLine(getLocalizedText("ads_spare_parts_quality"),
         getLocalizedText("ads_spec_part_types_" .. string.lower(state.tier)))
+    if state.isEngine then
+        box:addLine(getLocalizedText("ads_engine_swap_parts"), tostring(#state.engineParts))
+    end
     if not state.isPreview then
         box:addLine(getLocalizedText("ads_part_info_status"),
             getLocalizedText(M.isUsed(self) and "ads_wrench_part_used" or "ads_wrench_part_new"))
@@ -936,6 +1086,11 @@ function M.isBox(object)
     return type(object) == "table" and object[SPEC] ~= nil and object[SPEC].state ~= nil
 end
 
+--- Whether the box holds a whole engine (see the module header).
+function M.isEngineBox(object)
+    return M.isBox(object) and object[SPEC].state.isEngine
+end
+
 function M.isLooseFilter(object)
     return M.isBox(object) and not object.isDeleted and object[SPEC].labelRadius ~= nil
 end
@@ -945,10 +1100,11 @@ function M.isHeld(object)
         and ADS_Canisters.isParked(object)
 end
 
---- A real filter or parts box of any size, not reserved by a work order, goes into a firm grip.
+--- A real filter or parts box of any size, not reserved by a work order, goes into a firm grip;
+--- an engine unit is far too heavy.
 function M.isGrippable(object)
     return M.isBox(object) and not object.isDeleted and not object[SPEC].state.isPreview
-        and not M.isReserved(object)
+        and not object[SPEC].state.isEngine and not M.isReserved(object)
 end
 
 --- Hand proxy XML of a grippable box: the loose filter's own, or the parts box one.
@@ -1084,10 +1240,12 @@ local function getTargetName(vehicle)
 end
 
 -- Identity of a new box for a part of the target vehicle; nil and an error
--- text for an unknown component, size or tier.
+-- text for an unknown component, size or tier. An engine unit has one size.
 local function createBoxState(vehicle, componentId, sizeName, tier, isPreview)
-    local profile = getConfig().PREVIEW_SIZES[sizeName]
-    if profile == nil or PREVIEW_XML_FILES[sizeName] == nil or getPartIdNameKey(componentId) == nil then
+    local isEngine = componentId == M.ENGINE_ID
+    local profile = isEngine and getConfig().ENGINE_PALLET or getConfig().PREVIEW_SIZES[sizeName]
+    if profile == nil or (not isEngine
+        and (PREVIEW_XML_FILES[sizeName] == nil or getPartIdNameKey(componentId) == nil)) then
         return nil, "Unknown component or size."
     end
     tier = string.upper(tier or "OEM")
@@ -1105,6 +1263,19 @@ local function createBoxState(vehicle, componentId, sizeName, tier, isPreview)
         width = profile.width, height = profile.height, length = profile.length, mass = profile.mass,
         vehicleModel = isPreview and "" or M.getVehicleModelKey(vehicle)
     })
+end
+
+-- Condition of an engine unit as a whole (see the module header).
+local function summarizeEngineParts(state)
+    local resource, stress = 0, 0
+    for _, part in ipairs(state.engineParts) do
+        resource = resource + part.resource
+        stress = math.max(stress, part.stress)
+        state.defect = state.defect or part.defect
+        state.defectRevealed = state.defectRevealed or (part.defect and part.defectRevealed)
+    end
+    state.resource = math.min(resource / #state.engineParts, 1)
+    state.stress = stress
 end
 
 local function loadBox(state, sizeName, farmId, position, cost, callback, atStore)
@@ -1128,6 +1299,19 @@ local function loadBox(state, sizeName, farmId, position, cost, callback, atStor
     data:setPropertyState(VehiclePropertyState.OWNED)
     data:setOwnerFarmId(farmId)
     data:load(onBoxLoaded, M, {sizeName = sizeName, vehicleName = state.vehicleName, callback = callback})
+end
+
+-- Loads a real box at its delivery place (options of spawnBox).
+local function loadRealBox(vehicle, state, sizeName, options)
+    local position = options.position
+    if position == nil and vehicle.isShopTarget then
+        return false, "A box for a shop model needs a fallback position."
+    elseif position == nil then
+        position = {ADS_Utils.getDropPositionBesideVehicle(vehicle, options.offset)}
+    end
+    loadBox(state, sizeName, options.farmId or vehicle:getOwnerFarmId(), position,
+        options.cost or 0, options.callback, options.atStore == true)
+    return true
 end
 
 --- Server only: creates the box of one part of a component for the
@@ -1173,15 +1357,44 @@ function M.spawnBox(vehicle, componentId, tier, options)
             state.breakdowns = type(options.partState.breakdowns) == "string" and options.partState.breakdowns or ""
         end
     end
-    local position = options.position
-    if position == nil and vehicle.isShopTarget then
-        return false, "A box for a shop model needs a fallback position."
-    elseif position == nil then
-        position = {ADS_Utils.getDropPositionBesideVehicle(vehicle, options.offset)}
+    return loadRealBox(vehicle, state, sizeName, options)
+end
+
+--- Server only: creates the pallet of a whole engine for the vehicle's model.
+--- engine: {saveId, name, hp} (ADS_EngineSwap.getEngineIdentity); tier: make
+--- shown on the label. parts: component ids for a new engine of that tier, or
+--- the part records of a removed one (options.isUsed), which keep their own
+--- tier, condition and faults. Other options as for spawnBox.
+function M.spawnEngineBox(vehicle, engine, tier, parts, options)
+    if g_server == nil or vehicle == nil or vehicle.isDeleted then
+        return false, "An engine unit requires a server and a vehicle."
     end
-    loadBox(state, sizeName, options.farmId or vehicle:getOwnerFarmId(), position,
-        options.cost or 0, options.callback, options.atStore == true)
-    return true
+    options = options or {}
+    local state, errorText = createBoxState(vehicle, M.ENGINE_ID, nil, tier, false)
+    if state == nil then
+        return false, errorText
+    elseif state.vehicleModel == "" then
+        return false, "The vehicle has no model file."
+    end
+    local records = {}
+    for i, part in ipairs(parts or {}) do
+        if type(part) == "string" then
+            local initial = ADS_Components.createInitialPartState(state.tier)
+            part = {componentId = part, tier = state.tier, resource = initial.resource, stress = initial.stress}
+        end
+        records[i] = part
+    end
+    state.isEngine = true
+    state.motorConfigSaveId = tostring(engine.saveId)
+    state.engineName = tostring(engine.name)
+    state.engineHp = finiteNumber(engine.hp, 0, 0, MAX_ENGINE_HP)
+    state.engineParts = normalizeEngineParts(records)
+    if #state.engineParts == 0 then
+        return false, "The engine has no parts."
+    end
+    state.isUsed = options.isUsed == true
+    summarizeEngineParts(state)
+    return loadRealBox(vehicle, state, "engine pallet", options)
 end
 
 --- Free display sample of any size for visual checks; it fits no vehicle.
@@ -1189,7 +1402,10 @@ function M.spawnPreview(vehicle, componentId, sizeName, offset, tier)
     if g_server == nil or vehicle == nil or vehicle.isDeleted then
         return false, "Preview creation requires a server and a vehicle."
     end
-    local state, errorText = createBoxState(vehicle, componentId, sizeName, tier, true)
+    local state, errorText = nil, "An engine unit has no preview."
+    if componentId ~= M.ENGINE_ID then
+        state, errorText = createBoxState(vehicle, componentId, sizeName, tier, true)
+    end
     if state == nil then
         return false, errorText
     end

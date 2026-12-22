@@ -1208,6 +1208,7 @@ Versions antérieures 0.8.4.5-0.8.5.3:
         <storeItem xmlFilename="objects/sparePartsBox/sparePartsBox.xml"/>
         <storeItem xmlFilename="objects/sparePartsBox/sparePartsBoxS.xml"/>
         <storeItem xmlFilename="objects/sparePartsBox/sparePartsBoxL.xml"/>
+        <storeItem xmlFilename="objects/sparePartsBox/enginePallet.xml"/>
         <storeItem xmlFilename="objects/engineOilFilter/engineOilFilter.xml"/>
         <storeItem xmlFilename="objects/fuelFilter/fuelFilter.xml"/>
         <storeItem xmlFilename="objects/hydraulicOilFilter/hydraulicOilFilter.xml"/>

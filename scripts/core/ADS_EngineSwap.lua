@@ -47,8 +47,21 @@
 -- the fitted motor in any configuration change it receives, so the engine of
 -- an owned vehicle changes only through an engine swap.
 --
--- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
--- Kit pricing, the engine box and the swap procedure build on this module.
+-- Swap kits: the parts menu of an owned vehicle with several engine options
+-- sells one kit per swap target (ADS_PartsShop takes the entries from
+-- getKitEntries, on the client and again on the server). A kit is one engine
+-- unit on its own pallet (ADS_SparePartsBox, ENGINE_ID) with a record per
+-- included part (ENGINE_SWAP.PARTS the vehicle has). Its price is
+--   min(P + HP_RATE x extra hp, P + extra option price, vehicle price)
+-- with P = the parts' list prices x PARTS_DISCOUNT, all for the model at its
+-- default options, and hp and option price compared with the reference
+-- option. Without hp the first term is skipped. The vehicle shop sells no
+-- kits: without a vehicle the server can check neither the fitted
+-- transmission nor the hp.
+--
+-- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change
+-- and leaves the parts alone; ads_engineBox makes a unit of the fitted
+-- engine. The swap procedure that installs a unit builds on this module.
 
 ADS_EngineSwap = ADS_EngineSwap or {}
 
@@ -59,6 +72,8 @@ local M = ADS_EngineSwap
 -- ==========================================================
 
 M.MOTOR_CONFIG_NAME = "motor"
+-- Order id of a kit in the parts menu: the prefix and the option's save id.
+M.KIT_ID_PREFIX = "engineSwap:"
 
 local RELOAD_XML_NAME = "adsEngineChangeXML"
 
@@ -68,6 +83,10 @@ local TRANSMISSION_KEY = "vehicle.motorized.motorConfigurations.motorConfigurati
 local TOP_SPEED_TOLERANCE = 0.5
 -- ADS states engine power in metric hp per kW (ADS_VehicleProfile).
 local HP_PER_KW = 1.36
+-- The store label is shown besides the actual hp when they differ by more.
+local LABEL_HP_TOLERANCE = 3
+-- An engine unit without it is not an engine (electric vehicles).
+local CORE_PART_ID = "cylinderPistonCranktrain"
 
 -- ==========================================================
 --                      ENGINE OPTIONS
@@ -239,6 +258,34 @@ local function isSameTopSpeed(a, b)
     return a == nil or b == nil or math.abs(a - b) <= TOP_SPEED_TOLERANCE
 end
 
+-- hp, transmission and top speed of the options never change for a vehicle
+-- file, and the parts menu asks for them on every order change: read once
+-- per loaded vehicle XML. A released vehicle drops its entry.
+local optionDataByXml = setmetatable({}, { __mode = "k" })
+
+local function getOptionData(vehicle, storeItem, index)
+    local cache = nil
+    if vehicle.xmlFile ~= nil then
+        cache = optionDataByXml[vehicle.xmlFile]
+        if cache == nil then
+            cache = {}
+            optionDataByXml[vehicle.xmlFile] = cache
+        end
+        if cache[index] ~= nil then
+            return cache[index]
+        end
+    end
+    local data = {
+        curveHp = getOptionCurveHp(vehicle, index),
+        transmission = getOptionTransmissionName(vehicle, storeItem, index),
+        topSpeed = getOptionTopSpeed(vehicle, index)
+    }
+    if cache ~= nil then
+        cache[index] = data
+    end
+    return data
+end
+
 --- The engine options of a vehicle in shop order: {index, saveId, name,
 --- hp, labelHp, price, vehicleName, transmission, topSpeed, isFitted,
 --- isSwapTarget, isReference}. Empty for a vehicle without motor configurations. hp is
@@ -257,16 +304,17 @@ function M.getEngineOptions(vehicle)
     local fittedIndex = vehicle.configurations ~= nil and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
     for index, item in ipairs(items) do
         local labelHp = tonumber(item.power)
+        local data = getOptionData(vehicle, storeItem, index)
         options[#options + 1] = {
             index = index,
             saveId = item.saveId,
             name = item.name,
-            hp = getOptionCurveHp(vehicle, index) or labelHp,
+            hp = data.curveHp or labelHp,
             labelHp = labelHp,
             price = tonumber(item.price) or 0,
             vehicleName = item.vehicleName,
-            transmission = getOptionTransmissionName(vehicle, storeItem, index),
-            topSpeed = getOptionTopSpeed(vehicle, index),
+            transmission = data.transmission,
+            topSpeed = data.topSpeed,
             isFitted = index == fittedIndex,
             isSwapTarget = false,
             isReference = false
@@ -292,6 +340,160 @@ end
 function M.hasEngineOptions(vehicle)
     local items = getMotorConfigItems(vehicle)
     return items ~= nil and #items > 1
+end
+
+-- ==========================================================
+--                         SWAP KITS
+-- ==========================================================
+
+local function getConfig()
+    return ADS_Config ~= nil and ADS_Config.ENGINE_SWAP or {}
+end
+
+function M.isEnabled()
+    return getConfig().ENABLED ~= false
+end
+
+--- Ids of the engine unit's parts the vehicle has, in ENGINE_SWAP.PARTS
+--- order; empty for a vehicle without a combustion engine.
+function M.getSwapPartIds(vehicle)
+    local applicable = {}
+    for _, definition in ipairs(ADS_Components.getApplicableComponents(vehicle)) do
+        applicable[definition.id] = true
+    end
+    local ids = {}
+    if applicable[CORE_PART_ID] then
+        for _, id in ipairs(getConfig().PARTS or {}) do
+            if applicable[id] then
+                ids[#ids + 1] = id
+            end
+        end
+    end
+    return ids
+end
+
+--- Price of the kit of one engine option in whole money units (see the
+--- module header). modelTarget: ADS_PartsShop.createModelTarget.
+function M.getKitPrice(modelTarget, partIds, option, reference, tier)
+    local config = getConfig()
+    local partType = AdvancedDamageSystem.PART_TYPES[tier]
+    local parts = 0
+    for _, id in ipairs(partIds) do
+        parts = parts + ADS_Maintenance.getPartPrice(modelTarget, id, partType)
+    end
+    parts = parts * math.max(tonumber(config.PARTS_DISCOUNT) or 0.9, 0)
+
+    local price = parts + math.max(option.price - reference.price, 0)
+    if option.hp ~= nil and reference.hp ~= nil then
+        local rate = math.max(tonumber(config.HP_RATE) or 400, 0)
+        price = math.min(price, parts + rate * math.max(option.hp - reference.hp, 0))
+    end
+    local vehiclePrice = tonumber(modelTarget.vehiclePrice) or 0
+    if vehiclePrice > 0 then
+        price = math.min(price, vehiclePrice)
+    end
+    return math.floor(price + 0.5)
+end
+
+--- Engine name with its power, such as "397 Pumped, 151 hp (listed 100 hp)".
+function M.formatEngine(name, hp, labelHp)
+    hp, labelHp = tonumber(hp), tonumber(labelHp)
+    if hp == nil or hp <= 0 then
+        return tostring(name)
+    end
+    local text = string.format("%s, %s", tostring(name),
+        string.format(g_i18n:getText("ads_engine_swap_hp"), math.floor(hp + 0.5)))
+    if labelHp ~= nil and math.abs(labelHp - hp) > LABEL_HP_TOLERANCE then
+        text = text .. " " .. string.format(g_i18n:getText("ads_engine_swap_hp_listed"), math.floor(labelHp + 0.5))
+    end
+    return text
+end
+
+--- Item name of an engine unit.
+function M.getUnitName(name, hp)
+    return string.format(g_i18n:getText("ads_engine_swap_unit"), M.formatEngine(name, hp))
+end
+
+--- Identity an engine box keeps of an option: {saveId, name, hp}.
+function M.getEngineIdentity(option)
+    return {
+        saveId = tostring(option.saveId or option.index),
+        name = tostring(option.name or option.vehicleName or option.index),
+        hp = option.hp
+    }
+end
+
+--- Parts menu entries of the kits sold for a vehicle, one per swap target
+--- (the fitted engine included). Same shape as the other ADS_PartsShop
+--- catalog entries, plus name, iconId, engine (identity) and partIds.
+function M.getKitEntries(vehicle, modelTarget, tiers)
+    local entries = {}
+    if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
+        return entries
+    end
+    local partIds = M.getSwapPartIds(vehicle)
+    if #partIds == 0 then
+        return entries
+    end
+    local options = M.getEngineOptions(vehicle)
+    local reference = nil
+    for _, option in ipairs(options) do
+        if option.isReference then
+            reference = option
+        end
+    end
+    for _, option in ipairs(options) do
+        if option.isSwapTarget and reference ~= nil then
+            local engine = M.getEngineIdentity(option)
+            local entry = {
+                componentId = M.KIT_ID_PREFIX .. engine.saveId,
+                nameKey = "ads_engine_swap_kit",
+                name = string.format(g_i18n:getText("ads_engine_swap_kit"),
+                    M.formatEngine(engine.name, option.hp, option.labelHp)),
+                iconId = ADS_SparePartsBox.ENGINE_ID,
+                engine = engine,
+                partIds = partIds,
+                prices = {}
+            }
+            for _, tier in ipairs(tiers) do
+                entry.prices[tier] = M.getKitPrice(modelTarget, partIds, option, reference, tier)
+            end
+            entries[#entries + 1] = entry
+        end
+    end
+    return entries
+end
+
+--- Server: identity of the fitted engine and a record per installed part of
+--- it, as an engine box stores them (ADS_SparePartsBox.spawnEngineBox). The
+--- vehicle is not changed. Nil without a fitted option or installed parts.
+function M.getFittedEngineUnit(vehicle)
+    local fitted = nil
+    for _, option in ipairs(M.getEngineOptions(vehicle)) do
+        if option.isFitted then
+            fitted = option
+        end
+    end
+    if fitted == nil then
+        return nil
+    end
+    local records = {}
+    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+        local part = ADS_Components.getInstalledPartSnapshot(vehicle, id)
+        if part ~= nil then
+            part.componentId = id
+            part.tier = ADS_Utils.getNameByValue(AdvancedDamageSystem.PART_TYPES, part.partType) or "OEM"
+            -- A removed part keeps its make; its wear says that it is used.
+            if part.tier == "USED" then
+                part.tier = "OEM"
+            end
+            records[#records + 1] = part
+        end
+    end
+    if #records == 0 then
+        return nil
+    end
+    return M.getEngineIdentity(fitted), records
 end
 
 -- ==========================================================
@@ -488,8 +690,8 @@ end
 -- ==========================================================
 
 local function isOwnedEngineLocked()
-    local config = ADS_Config ~= nil and ADS_Config.ENGINE_SWAP or nil
-    return config == nil or config.LOCK_OWNED_ENGINE ~= false
+    -- Without swaps the shop stays the only way to change an engine.
+    return M.isEnabled() and getConfig().LOCK_OWNED_ENGINE ~= false
 end
 
 -- One engine row cut to the fitted option, so it offers no other engine.

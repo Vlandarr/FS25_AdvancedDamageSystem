@@ -5333,9 +5333,29 @@ ADS_Config = {
 
     -- External mains heater. The warm-up rate is net of heat lost while parked.
     ENGINE_SWAP = {
+        -- Off: no swap kits are sold and the shop does not lock engines.
+        ENABLED = true,
         -- Engine options are chosen only when buying new; the shop shows an
         -- owned vehicle's engine read-only and the server keeps it.
-        LOCK_OWNED_ENGINE = true
+        LOCK_OWNED_ENGINE = true,
+        -- Kit price: list price of the swapped parts x PARTS_DISCOUNT plus
+        -- HP_RATE per hp above the reference engine (ADS_EngineSwap.getKitPrice).
+        PARTS_DISCOUNT = 0.9,
+        HP_RATE = 400,
+        -- Parts of the engine unit, where the vehicle has them. Starter,
+        -- alternator and cooling stay on the vehicle.
+        PARTS = {
+            "cylinderPistonCranktrain",
+            "cylinderHeadValveTrain",
+            "turbocharger",
+            "engineOilPump",
+            "highPressureFuelPump",
+            "injectorSet",
+            "glowPlugSet",
+            "intakeAirHeater",
+            "engineControlUnit",
+            "engineWiringHarness"
+        }
     },
 
     ENGINE_BLOCK_HEATER = {
@@ -5592,7 +5612,7 @@ ADS_Config = {
         MIN_DIMENSION = 0.08,
         MAX_DIMENSION = 2.0,
         MIN_MASS_KG = 0.1,
-        MAX_MASS_KG = 200,
+        MAX_MASS_KG = 1000,
         -- Size profiles of both the preview samples and the real parts boxes.
         -- Mass is physical, not the real weight: lighter PhysX bodies wobble
         -- and get launched. The component mass in each baked XML is a floor
@@ -5602,6 +5622,8 @@ ADS_Config = {
             M = {width = 0.45, height = 0.35, length = 0.30, mass = 15},
             L = {width = 0.80, height = 0.60, length = 0.50, mass = 20}
         },
+        -- An engine unit is a whole pallet (objects/sparePartsBox/enginePallet.xml).
+        ENGINE_PALLET = {width = 1.20, height = 1.22, length = 1.00, mass = 500},
         -- Pose of a box in a firm grip (objects/sparePartsBox/partsBoxHand.xml), per size.
         -- The box hangs with its top at the hand; OFFSET moves it in the proxy's space [m],
         -- ROTATION turns it [deg]. Tune in game: the box must clear the leg and the camera.

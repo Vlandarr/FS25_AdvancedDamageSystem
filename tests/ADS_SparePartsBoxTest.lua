@@ -261,7 +261,7 @@ function streamReadFloat32() return reader("FLOAT") end
 function streamWriteInt32(_, value) writer("INT", value) end
 function streamReadInt32() return reader("INT") end
 ADS_SparePartsBox.onWriteStream(server, 1)
-equal(#stream, 16, "initial stream carries fourteen state fields and two reservation fields")
+equal(#stream, 20, "initial stream carries eighteen state fields and two reservation fields")
 local client = box(nil, nil, true, {0.8,0.6,0.5})
 client.isAddedToPhysics = true
 ADS_SparePartsBox.onReadStream(client, 1)
@@ -402,7 +402,7 @@ local invalid = box({width = 0/0, height = math.huge, length = -10, mass = 9999}
 near(invalid.size.width, 0.45, "NaN dimension rejected")
 near(invalid.size.height, 0.35, "infinite dimension rejected")
 near(invalid.size.length, 0.30, "baked body overrides invalid dimension")
-near(masses[invalid.components[1].node], 0.2, "mass bounded")
+near(masses[invalid.components[1].node], ADS_Config.SPARE_PARTS_BOX.MAX_MASS_KG / 1000, "mass bounded")
 
 local loading
 VehiclePropertyState = {OWNED = 1}
@@ -1083,4 +1083,146 @@ do
         if layers[node] ~= nil then equal(layers[node], 1, "only paper planes receive condition parameters") end
     end
     print("ADS_SparePartsBox: smooth per-instance aging, label rebuilds, sizes and network load passed")
+end
+
+-- Engine unit: a pallet body with one record per included part.
+do
+    g_server, server.configFileName = {}, "C:/mods/FS25_Fendt/fendt942.xml"
+    ADS_EngineSwap = {getUnitName = function(name, hp) return string.format("Engine: %s, %d hp", name, hp) end}
+    function streamWriteUInt8(_, value) writer("UINT8", value) end
+    function streamReadUInt8() return reader("UINT8") end
+    function getRotation() return 0, 0, 0 end
+    local palletParts = {}
+    function getNumOfChildren() return #palletParts end
+    local previousChildAt = getChildAt
+    function getChildAt(_, index) return palletParts[index + 1] end
+
+    local engine = {saveId = "3", name = "Farmall 120 C", hp = 117.4}
+    local removed = {
+        {componentId = "cylinderPistonCranktrain", tier = "PREMIUM", resource = 0.4, stress = 0.3,
+            defect = true, defectRevealed = true, breakdowns = "PISTON;1"},
+        {componentId = "injectorSet", tier = "OEM", resource = 0.8, stress = 0.1, defect = false, breakdowns = ""}
+    }
+    equal(ADS_SparePartsBox.spawnEngineBox(server, engine, "PREMIUM", removed, {isUsed = true}), true,
+        "removed engine requested")
+    equal(loading.filename, "objects/sparePartsBox/enginePallet.xml", "an engine unit ships on its pallet")
+    equal(ADS_SparePartsBox.getSpawnFilename(ADS_SparePartsBox.ENGINE_ID), loading.filename,
+        "its shop place is reserved for the same body")
+    local unitState = loading.custom.adsSparePartsBox
+    near(unitState.resource, 0.6, "the unit shows the mean resource of its parts")
+    near(unitState.stress, 0.3, "and their highest stress")
+    equal(unitState.defect, true, "one defective part marks the unit")
+    equal(ADS_SparePartsBox.spawnEngineBox(server, engine, "OEM", {}), false, "an engine without parts is refused")
+    equal(ADS_SparePartsBox.spawnPreview(server, ADS_SparePartsBox.ENGINE_ID, "L"), false, "engine units have no preview")
+
+    -- The pallet XML gives no source size and names two label nodes.
+    local function palletUnit(initialState, savegame, isClient)
+        local originalXml = xml
+        local label1, label2 = createTransformGroup("label1"), createTransformGroup("label2")
+        positions[label1], positions[label2] = {0.588, 0.785, 0}, {-0.588, 0.785, 0}
+        xml = function(values)
+            if values["vehicle.adsSparePartsBox#sourceSize"] ~= nil then
+                values["vehicle.adsSparePartsBox#sourceSize"] = nil
+                values["vehicle.adsSparePartsBox#labelNode1"] = label1
+                values["vehicle.adsSparePartsBox#labelNode2"] = label2
+                values["vehicle.adsSparePartsBox#labelWidth"] = 0.5
+            end
+            return originalXml(values)
+        end
+        local unit = box(initialState, savegame, isClient, {1.2, 1.22, 1.0})
+        xml = originalXml
+        return unit
+    end
+    local unit = palletUnit(unitState)
+    equal(scales[unit[SPEC].visualNode], nil, "the pallet keeps its real size")
+    equal(positions[unit[SPEC].visualNode], nil, "the carton keeps its place on the pallet")
+    near(masses[unit.components[1].node], 0.5, "half a tonne")
+    equal(ADS_SparePartsBox.isEngineBox(unit), true, "recognized as an engine unit")
+    equal(ADS_SparePartsBox.isGrippable(unit), false, "nobody carries an engine")
+    equal(ADS_SparePartsBox.isCompatible(unit, server, "cylinderPistonCranktrain"), false,
+        "an order for one part never takes the unit")
+    equal(ADS_SparePartsBox.getName(unit), "Engine: Farmall 120 C, 117 hp", "named after its engine")
+
+    local values = {}
+    ADS_SparePartsBox.saveToXMLFile(unit, xml(values), SAVE_KEY)
+    for path in pairs(values) do
+        local schemaPath = path:gsub("%(%d+%)", "(?)")
+        equal(registrations[schemaPath] ~= nil, true, "registered save path " .. path)
+    end
+    local function verifyParts(target, isStream, message)
+        equal(target.motorConfigSaveId, "3", message .. " engine option")
+        near(target.engineHp, 117.4, message .. " power")
+        equal(#target.engineParts, 2, message .. " part count")
+        for i, part in ipairs(target.engineParts) do
+            local source = unitState.engineParts[i]
+            for _, field in ipairs({"componentId", "tier", "resource", "stress", "defectRevealed"}) do
+                equal(part[field], source[field], message .. " part " .. field)
+            end
+            equal(part.defect, not isStream and source.defect, message .. " raw defect stays on the server")
+            equal(part.breakdowns, isStream and "" or source.breakdowns, message .. " faults stay on the server")
+        end
+    end
+    verifyParts(palletUnit(nil, {xmlFile = xml(values), key = "vehicles.vehicle(0)"})[SPEC].state, false, "save/load")
+
+    palletParts = {createTransformGroup("fittedLid"), createTransformGroup("woodenBlockPallet")}
+    local remote = palletUnit(nil, nil, true)
+    stream, cursor, textLines = {}, 0, {}
+    ADS_SparePartsBox.onWriteStream(unit, 1)
+    ADS_SparePartsBox.onReadStream(remote, 1)
+    equal(cursor, #stream, "engine stream consumed completely")
+    verifyParts(remote[SPEC].state, true, "network")
+
+    -- A label of the set width on each end of the carton.
+    local faces = {}
+    for node, parent in pairs(parents) do
+        if parent == remote[SPEC].labelRoot and groups[node] == "labelFace" then faces[#faces + 1] = positions[node][1] end
+    end
+    table.sort(faces)
+    equal(#faces, 2, "one label per end")
+    near(faces[1], -0.588, "label on the second end")
+    near(faces[2], 0.588, "label on the first end")
+    for _, panel in ipairs(remote[SPEC].conditionLabelNodes) do
+        near(scales[panel][1], 0.5, "label width from the pallet XML")
+        near(scales[panel][2], 0.5 / (8 / 3), "label keeps its proportions")
+    end
+    local parameter = "scratches_dirt_snow_wetness"
+    for _, node in ipairs(palletParts) do
+        near(shaderValues[node][parameter][2], shaderValues[remote[SPEC].visualNode][parameter][2],
+            "lid and pallet are as dirty as the carton")
+    end
+    palletParts = {}
+
+    -- Real assets: registration, node paths and the shared tri-wall meshes.
+    local contents, model = readFile("objects/sparePartsBox/enginePallet.xml"), readFile("objects/sparePartsBox/enginePallet.i3d")
+    local source = readFile("objects/triWallPallet/triWallPallet.i3d")
+    equal(string.find(modDesc, 'xmlFilename="objects/sparePartsBox/enginePallet.xml"', 1, true) ~= nil, true, "pallet registered")
+    equal(string.find(contents, "sourceSize=", 1, true), nil, "the pallet body is not scaled")
+    equal(string.find(contents, "<supportsPickUp>false</supportsPickUp>", 1, true) ~= nil, true, "no hand pickup")
+    equal(string.find(model, "../triWallPallet/triWallPallet.i3d.shapes", 1, true) ~= nil, true, "uses the tri-wall meshes")
+    equal(string.find(model, "triWallCompartment", 1, true), nil, "no storage compartments")
+    equal(string.find(model, "triWallLoadTrigger", 1, true), nil, "no loading zone")
+    for _, name in ipairs({"bottomTray", "fittedLid", "greenPalletStraps", "woodenBlockPallet", "dynamicMountTrigger",
+        "floorCollision01", "floorCollision02", "tensionBeltNode"}) do
+        local pattern = '<Shape name="' .. name .. '"[^>]-shapeId="(%d+)"'
+        equal(string.match(model, pattern), string.match(source, pattern), "mesh of " .. name)
+    end
+    local profile = ADS_Config.SPARE_PARTS_BOX.ENGINE_PALLET
+    equal(string.match(contents, 'physicalSize="([^"]+)"'),
+        string.format("%.1f %.2f %.1f", profile.width, profile.height, profile.length), "size agrees with the config")
+    equal(tonumber(string.match(contents, 'mass="(%d+)"')), profile.mass, "mass agrees with the config")
+    local scene = string.match(model, '<Shape name="enginePallet".*')
+    local children, depth = {}, 0
+    for slash, name, attributes in string.gmatch(scene, "<(/?)([%a]+)([^>]*)>") do
+        if slash == "/" then
+            depth = depth - 1
+        else
+            if depth == 1 then children[#children + 1] = string.match(attributes, 'name="([^"]+)"') end
+            if string.sub(attributes, -1) ~= "/" then depth = depth + 1 end
+        end
+    end
+    for id, index in string.gmatch(contents, '<i3dMapping id="([^"]+)" node="0>(%d+)"') do
+        equal(children[tonumber(index) + 1], id, "i3d mapping of " .. id)
+    end
+    getChildAt = previousChildAt
+    print("ADS_SparePartsBox: engine unit save, network, pallet body, labels and assets passed")
 end

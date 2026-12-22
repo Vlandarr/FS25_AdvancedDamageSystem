@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Laatu"/>
         <text name="ads_spare_parts_reserved" text="Varattu"/>
         <text name="ads_spare_parts_reserved_order" text="Työtilaus nro %d"/>
+        <text name="ads_engine_swap_name" text="Moottori"/>
+        <text name="ads_engine_swap_kit" text="Moottorin vaihto: %s"/>
+        <text name="ads_engine_swap_unit" text="Moottori: %s"/>
+        <text name="ads_engine_swap_hp" text="%d hv"/>
+        <text name="ads_engine_swap_hp_listed" text="(ilmoitettu %d hv)"/>
+        <text name="ads_engine_swap_parts" text="Sisältyvät osat"/>
         <text name="ads_spare_parts_sample" text="Näyte"/>
         <text name="ads_parts_button" text="Varaosat"/>
         <text name="ads_parts_title" text="Varaosat"/>

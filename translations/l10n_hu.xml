@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Minőség"/>
         <text name="ads_spare_parts_reserved" text="Lefoglalva"/>
         <text name="ads_spare_parts_reserved_order" text="Munkalap #%d"/>
+        <text name="ads_engine_swap_name" text="Motor"/>
+        <text name="ads_engine_swap_kit" text="Motorcsere: %s"/>
+        <text name="ads_engine_swap_unit" text="Motor: %s"/>
+        <text name="ads_engine_swap_hp" text="%d LE"/>
+        <text name="ads_engine_swap_hp_listed" text="(megadva %d LE)"/>
+        <text name="ads_engine_swap_parts" text="Tartalmazott alkatrészek"/>
         <text name="ads_spare_parts_sample" text="Bemutatópéldány"/>
         <text name="ads_parts_button" text="Alkatrészek"/>
         <text name="ads_parts_title" text="Pótalkatrészek"/>

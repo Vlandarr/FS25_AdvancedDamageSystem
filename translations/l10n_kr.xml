@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="품질"/>
         <text name="ads_spare_parts_reserved" text="예약됨"/>
         <text name="ads_spare_parts_reserved_order" text="작업 지시서 #%d"/>
+        <text name="ads_engine_swap_name" text="엔진"/>
+        <text name="ads_engine_swap_kit" text="엔진 교체: %s"/>
+        <text name="ads_engine_swap_unit" text="엔진: %s"/>
+        <text name="ads_engine_swap_hp" text="%d마력"/>
+        <text name="ads_engine_swap_hp_listed" text="(표기 %d마력)"/>
+        <text name="ads_engine_swap_parts" text="포함 부품"/>
         <text name="ads_spare_parts_sample" text="견본"/>
         <text name="ads_parts_button" text="부품"/>
         <text name="ads_parts_title" text="예비 부품"/>

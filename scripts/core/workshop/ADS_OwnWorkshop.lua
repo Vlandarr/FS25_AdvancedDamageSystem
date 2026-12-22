@@ -2323,8 +2323,10 @@ function M.collectStorageObject(storage, object)
         local group = isConsumablePart(state.componentId)
             and M.STORAGE_GROUPS.CONSUMABLES or M.STORAGE_GROUPS.PARTS
         addStorage(storage, group, state.componentId, M.STORAGE_KINDS.BOX,
-            (state.vehicleModel or "") .. "|" .. tostring(state.tier),
-            {vehicleName = state.vehicleName, tier = state.tier},
+            (state.vehicleModel or "") .. "|" .. tostring(state.tier)
+                .. (state.isEngine and "|" .. state.motorConfigSaveId or ""),
+            {engineName = state.isEngine and ADS_EngineSwap.formatEngine(state.engineName, state.engineHp) or nil,
+                vehicleName = state.vehicleName, tier = state.tier},
             reserved and 0 or 1, reserved and 1 or 0)
         return
     end

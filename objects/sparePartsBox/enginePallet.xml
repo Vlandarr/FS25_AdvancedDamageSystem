@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vehicle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" type="adsSparePartsBox" xsi:noNamespaceSchemaLocation="../../../../shared/xml/schema/vehicle.xsd">
+    <!-- Engine unit of an engine swap (ADS_SparePartsBox, ENGINE_ID): the tri-wall pallet without its storage,
+         with a parts label on both ends. Bought in the parts menu, never in the store. -->
+    <storeData>
+        <name>$l10n_ads_engine_swap_name</name>
+        <image>images/pictures/store/triWallPallet.dds</image>
+        <price>0</price>
+        <allowLeasing>false</allowLeasing>
+        <canBeSold>true</canBeSold>
+        <showInStore>false</showInStore>
+        <rotation>0</rotation>
+        <brand>NONE</brand>
+        <category>adsVehicleMaintenance</category>
+        <financeCategory>OTHER</financeCategory>
+    </storeData>
+    <base>
+        <typeDesc>$l10n_ads_engine_swap_name</typeDesc>
+        <filename>objects/sparePartsBox/enginePallet.i3d</filename>
+        <size width="1.2" height="1.22" length="1.0" />
+        <input allowed="false" />
+        <supportsPickUp>false</supportsPickUp>
+        <canBeReset>false</canBeReset>
+        <components>
+            <component centerOfMass="0 0.45 0" solverIterationCount="10" mass="500" />
+        </components>
+    </base>
+    <dynamicMount triggerNode="dynamicMountTrigger" triggerForceAcceleration="4" additionalMountDistance="0.8" jointTransY="0.09" jointLimitToRotY="true" />
+    <!-- No sourceSize: the meshes are already in their real size and place. -->
+    <adsSparePartsBox visualNode="visual" collisionNode="collision" panelTemplate="panelTemplate" logoTemplate="logoTemplate" beltHullNode="tensionBeltNode" physicalSize="1.2 1.22 1.0" labelNode1="label1" labelNode2="label2" labelWidth="0.5" />
+    <i3dMappings>
+        <i3dMapping id="collision" node="0>" />
+        <i3dMapping id="visual" node="0>0" />
+        <i3dMapping id="dynamicMountTrigger" node="0>1" />
+        <i3dMapping id="tensionBeltNode" node="0>4" />
+        <i3dMapping id="panelTemplate" node="0>5" />
+        <i3dMapping id="logoTemplate" node="0>6" />
+        <i3dMapping id="label1" node="0>7" />
+        <i3dMapping id="label2" node="0>8" />
+    </i3dMappings>
+</vehicle>

@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Качество"/>
         <text name="ads_spare_parts_reserved" text="Зарезервирована"/>
         <text name="ads_spare_parts_reserved_order" text="Заказ-наряд №%d"/>
+        <text name="ads_engine_swap_name" text="Двигатель"/>
+        <text name="ads_engine_swap_kit" text="Замена двигателя: %s"/>
+        <text name="ads_engine_swap_unit" text="Двигатель: %s"/>
+        <text name="ads_engine_swap_hp" text="%d л.с."/>
+        <text name="ads_engine_swap_hp_listed" text="(заявлено %d л.с.)"/>
+        <text name="ads_engine_swap_parts" text="Деталей в комплекте"/>
         <text name="ads_spare_parts_sample" text="Образец"/>
         <text name="ads_parts_button" text="Запчасти"/>
         <text name="ads_parts_title" text="Запчасти"/>

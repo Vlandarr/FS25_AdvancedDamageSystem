@@ -189,6 +189,12 @@
         <text name="ads_spare_parts_quality" text="Kvalita"/>
         <text name="ads_spare_parts_reserved" text="Rezervováno"/>
         <text name="ads_spare_parts_reserved_order" text="Zakázka č. %d"/>
+        <text name="ads_engine_swap_name" text="Motor"/>
+        <text name="ads_engine_swap_kit" text="Výměna motoru: %s"/>
+        <text name="ads_engine_swap_unit" text="Motor: %s"/>
+        <text name="ads_engine_swap_hp" text="%d k"/>
+        <text name="ads_engine_swap_hp_listed" text="(uvedeno %d k)"/>
+        <text name="ads_engine_swap_parts" text="Zahrnuté díly"/>
         <text name="ads_spare_parts_sample" text="Ukázka"/>
         <text name="ads_parts_button" text="Díly"/>
         <text name="ads_parts_title" text="Náhradní díly"/>
