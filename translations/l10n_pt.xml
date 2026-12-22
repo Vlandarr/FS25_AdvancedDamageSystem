@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Substitui o motor e a transmissão.&#10;É fornecido sem óleo do motor, líquido de refrigeração nem óleo de transmissão."/>
         <text name="ads_ws_engine_swap_required_parts" text="Este motor também precisa de: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Repõe as definições de origem."/>
+        <text name="ads_engineSwapMode_label" text="Troca de motor"/>
+        <text name="ads_engineSwapMode_tooltip" text="Desligado: o motor só muda na loja, como no jogo base. Ligado: estão disponíveis a troca de motor do ADS e as opções de motor da loja. Só ADS: a loja bloqueia o motor dos seus veículos e só uma troca de motor do ADS o altera."/>
+        <text name="ads_engineSwapMode_off" text="Desligado"/>
+        <text name="ads_engineSwapMode_on" text="Ligado"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Só ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (só com troca de motor)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Esta peça pertence ao motor. Uma troca de motor também a substitui."/>
         <text name="ads_ws_progress_action_swap_engine" text="troca de motor"/>
         <text name="ads_ws_progress_action_remove_engine" text="desmontagem do motor"/>
         <text name="ads_ws_progress_action_install_engine" text="instalação do motor"/>
@@ -2098,6 +2105,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Sabia que as condições de trabalho afetam mais do que os componentes do veículo? Também afetam os consumíveis, cada um à sua maneira. Por exemplo, com carga elevada do motor e temperaturas altas, o óleo do motor queima mais depressa e perde qualidade mais depressa. Um motor gasto pode ainda aumentar o consumo de óleo.&#10;&#10;Verifique mais vezes o estado dos seus consumíveis na janela da inspeção antes do turno: olhe para o veículo e mantenha R premido."/>
         <text name="ads_tutorial_warranty_title" text="Garantia"/>
         <text name="ads_tutorial_warranty_message" text="Sabia que os veículos novos do ADS têm uma garantia de %s meses de jogo ou %s horas de funcionamento, consoante o que ocorrer primeiro? Durante este período, as avarias cobertas pela garantia são reparadas gratuitamente na oficina do concessionário.&#10;&#10;Esforço significativo por falta de óleo ou massa lubrificante ou filtros obstruídos pode excluir a avaria relacionada da garantia e exigir reparação preventiva ou substituição ao preço normal do concessionário na devolução do leasing. Defeitos de fabrico têm prioridade. A manutenção correta pelo proprietário é válida. Uma reparação completa ou substituição inicia um novo período de avaliação; só a manutenção dos consumíveis não apaga o esforço anterior."/>
+        <text name="ads_tutorial_engine_swap_title" text="Troca de motor"/>
+        <text name="ads_tutorial_engine_swap_message" text="Sabia que o ADS pode trocar o motor de qualquer veículo seu com motor de combustão? Por outro motor do mesmo modelo ou pelo mesmo motor novo.&#10;&#10;Encomende a troca no concessionário ou na sua própria oficina. Também pode comprar o motor no menu de peças e instalá-lo com a chave de impacto. Para isso precisa da sua própria oficina com ponte rolante e de um scanner de diagnóstico, e o óleo do motor e o líquido de refrigeração têm de ser drenados primeiro.&#10;&#10;Para mudar de transmissão, troque o motor e a transmissão como uma só unidade."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Fiabilidade e facilidade de manutenção"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="A propósito: no ADS contam a marca e a idade do veículo. Muitos modelos premium são mais fiáveis: os seus componentes desgastam-se mais devagar e avariam com menos frequência. Porém, a manutenção e a reparação custam frequentemente mais e demoram mais tempo.&#10;&#10;Máquinas mais simples, sobretudo os modelos antigos, costumam ser mais baratas e rápidas de manter. Os veículos com facilidade de manutenção especialmente elevada podem mesmo ser reparados em campo com uma oficina móvel."/>
         <text name="ads_tutorial_hot_weather_title" text="Tempo quente"/>

@@ -1684,9 +1684,9 @@ function AdvancedDamageSystem.ConsoleCommands:setHorsePower(rawArgs)
     ))
 end
 
--- Prototype of the engine swap's engine change (ADS_EngineSwap): without an
--- argument it lists the engine options locally; with one the server reloads
--- the vehicle with that engine.
+-- Debug access to the engine change of ADS_EngineSwap: without an argument it
+-- lists the engine options locally; with one the server reloads the vehicle
+-- with that engine, whatever the engine swap mode, and leaves its parts alone.
 function AdvancedDamageSystem.ConsoleCommands:engineChange(rawArgs)
     local args = parseArguments(rawArgs)
     if args[1] == nil then
@@ -4826,7 +4826,7 @@ addConsoleCommand("ads_shopVehicleKeys", "Writes shop vehicle catalog keys, cate
 addConsoleCommand("ads_setDirtAmount", "Sets vehicle dirt amount. Usage: ads_setDirtAmount [0.0-1.0]", "setDirtAmount", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setFuelLevel", "Sets vehicle fuel level. Usage: ads_setFuelLevel [0.0-1.0 or 0..100]", "setFuelLevel", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setHorsePower", "Sets horsepower on current vehicle. Usage: ads_setHorsePower [hp]", "setHorsePower", AdvancedDamageSystem.ConsoleCommands)
-addConsoleCommand("ads_engineChange", "Prototype: lists engine options, or reloads the current vehicle with another one. Usage: ads_engineChange [optionIndex]", "engineChange", AdvancedDamageSystem.ConsoleCommands)
+addConsoleCommand("ads_engineChange", "Debug: lists the engine options of the current vehicle, or reloads it with another one for free; its parts stay as they are. Usage: ads_engineChange [optionIndex]", "engineChange", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_engineBox", "Creates a copy of the current vehicle's engine as a removed engine unit, for tests. Usage: ads_engineBox [transmission]", "engineBox", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setOperatingTime", "Sets operating time on current vehicle. Usage: ads_setOperatingTime [hours]", "setOperatingTime", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setPlowMaxForce", "Sets maxForce on selected/attached plow. Usage: ads_setPlowMaxForce [kN]", "setPlowMaxForce", AdvancedDamageSystem.ConsoleCommands)

@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Wymienia silnik i skrzynię biegów.&#10;Dostarczany bez oleju silnikowego, płynu chłodniczego i oleju przekładniowego."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ten silnik wymaga także: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Przywraca fabryczne ustawienia tuningu."/>
+        <text name="ads_engineSwapMode_label" text="Wymiana silnika"/>
+        <text name="ads_engineSwapMode_tooltip" text="Wył.: silnik można zmienić tylko w sklepie, jak w podstawowej wersji gry. Wł.: dostępne są zarówno wymiana silnika ADS, jak i opcje silnika w sklepie. Tylko ADS: sklep blokuje silnik posiadanych pojazdów, zmienia go tylko wymiana silnika ADS."/>
+        <text name="ads_engineSwapMode_off" text="Wył."/>
+        <text name="ads_engineSwapMode_on" text="Wł."/>
+        <text name="ads_engineSwapMode_adsOnly" text="Tylko ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (tylko wymiana silnika)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Ta część należy do silnika. Wymiana silnika obejmuje także ją."/>
         <text name="ads_ws_progress_action_swap_engine" text="wymiana silnika"/>
         <text name="ads_ws_progress_action_remove_engine" text="demontaż silnika"/>
         <text name="ads_ws_progress_action_install_engine" text="montaż silnika"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Czy wiesz, że warunki pracy wpływają na więcej niż komponenty pojazdu? Dotyczą też materiałów eksploatacyjnych, każdy na swój sposób. Na przykład przy dużym obciążeniu i wysokiej temperaturze silnika olej silnikowy szybciej się wypala i traci jakość. Zużyty silnik może dodatkowo zwiększyć zużycie oleju.&#10;&#10;Częściej sprawdzaj stan materiałów eksploatacyjnych w oknie inspekcji przed pracą: patrz na pojazd i przytrzymaj R."/>
         <text name="ads_tutorial_warranty_title" text="Gwarancja"/>
         <text name="ads_tutorial_warranty_message" text="Czy wiesz, że nowe pojazdy w ADS mają gwarancję na %s miesięcy gry lub %s godzin pracy, w zależności od tego, co nastąpi wcześniej? W tym okresie usterki objęte gwarancją są naprawiane bezpłatnie w warsztacie dealera.&#10;&#10;Znaczne obciążenie przez brak oleju lub smaru albo zatkane filtry może wykluczyć powiązaną awarię z gwarancji i wymagać naprawy zapobiegawczej lub wymiany po zwykłej cenie dealera przy zwrocie leasingu. Wady fabryczne mają pierwszeństwo. Prawidłowy serwis samodzielny jest dozwolony. Pełna naprawa lub wymiana rozpoczyna nowy okres oceny; sam serwis materiałów eksploatacyjnych nie usuwa historii obciążeń."/>
+        <text name="ads_tutorial_engine_swap_title" text="Wymiana silnika"/>
+        <text name="ads_tutorial_engine_swap_message" text="Czy wiesz, że ADS może wymienić silnik w każdym twoim pojeździe z silnikiem spalinowym? Na inny silnik tego samego modelu lub na taki sam, ale nowy.&#10;&#10;Zleć wymianę u dealera albo we własnym warsztacie. Możesz też kupić silnik w menu części i zamontować go samodzielnie kluczem udarowym. Potrzebny jest do tego własny warsztat z suwnicą i skaner diagnostyczny, a wcześniej trzeba spuścić olej silnikowy i płyn chłodniczy.&#10;&#10;Aby zmienić skrzynię biegów, wymień silnik i skrzynię biegów jako jeden zespół."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Niezawodność i łatwość serwisowania"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Nawiasem mówiąc, w ADS liczy się marka i wiek pojazdu. Wiele modeli premium jest bardziej niezawodnych: ich komponenty wolniej się zużywają i rzadziej ulegają awariom. Serwis i naprawy bywają jednak droższe i trwają dłużej.&#10;&#10;Prostsze maszyny, zwłaszcza starsze modele, są zwykle tańsze i szybsze w serwisowaniu. Pojazdy o wyjątkowo wysokiej łatwości serwisowania można naprawić nawet w terenie warsztatem mobilnym."/>
         <text name="ads_tutorial_hot_weather_title" text="Upalna pogoda"/>

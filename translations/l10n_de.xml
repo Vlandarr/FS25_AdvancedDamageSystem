@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Ersetzt Motor und Getriebe.&#10;Kommt ohne Motoröl, Kühlmittel und Getriebeöl."/>
         <text name="ads_ws_engine_swap_required_parts" text="Dieser Motor braucht außerdem: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Setzt das Tuning auf Serieneinstellungen zurück."/>
+        <text name="ads_engineSwapMode_label" text="Motortausch"/>
+        <text name="ads_engineSwapMode_tooltip" text="Aus: Motoren lassen sich nur im Fahrzeugshop ändern, wie im Basisspiel. An: Der ADS-Motortausch und die Motoroptionen im Shop sind beide verfügbar. Nur ADS: Der Shop sperrt den Motor eigener Fahrzeuge, er lässt sich nur per ADS-Motortausch ändern."/>
+        <text name="ads_engineSwapMode_off" text="Aus"/>
+        <text name="ads_engineSwapMode_on" text="An"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Nur ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (nur per Motortausch)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Dieses Teil gehört zum Motor. Ein Motortausch ersetzt es mit."/>
         <text name="ads_ws_progress_action_swap_engine" text="Motortausch"/>
         <text name="ads_ws_progress_action_remove_engine" text="Motor-Ausbau"/>
         <text name="ads_ws_progress_action_install_engine" text="Motor-Einbau"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Schon gewusst? Die Einsatzbedingungen wirken sich auf mehr aus als nur auf die Komponenten: Sie beeinflussen auch das Verbrauchsmaterial, jedes auf seine Weise. Bei hoher Motorlast und hohen Motortemperaturen verbrennt Motoröl schneller und verliert schneller an Qualität. Ein verschlissener Motor kann den Ölverbrauch weiter erhöhen.&#10;&#10;Prüfen Sie den Zustand Ihres Verbrauchsmaterials öfter im Fenster der Inspektion vor Schichtbeginn: Schauen Sie das Fahrzeug an und halten Sie R."/>
         <text name="ads_tutorial_warranty_title" text="Garantie"/>
         <text name="ads_tutorial_warranty_message" text="Schon gewusst? Neue Fahrzeuge haben im ADS eine Garantie über %s Spielmonate oder %s Betriebsstunden, je nachdem, was zuerst erreicht wird. In dieser Zeit werden garantierte Schäden in der Händlerwerkstatt kostenlos repariert.&#10;&#10;Erhebliche Belastung durch Öl- oder Fettmangel oder verstopfte Filter kann die Garantie für den betroffenen Defekt ausschließen und bei Leasingrückgabe vorbeugende Reparatur oder Austausch zum normalen Händlerpreis erfordern. Herstellungsfehler haben Vorrang. Fachgerechte Eigenwartung ist zulässig. Ordnungsgemäße Reparatur oder Austausch beginnt einen neuen Bewertungszeitraum; Betriebsstoffwartung allein löscht keine frühere Belastung."/>
+        <text name="ads_tutorial_engine_swap_title" text="Motortausch"/>
+        <text name="ads_tutorial_engine_swap_message" text="Schon gewusst? ADS kann den Motor jedes eigenen Fahrzeugs mit Verbrennungsmotor tauschen: gegen einen anderen Motor desselben Modells oder gegen den gleichen in neu.&#10;&#10;Den Tausch beim Händler oder in der eigenen Werkstatt beauftragen. Alternativ den Motor im Teilemenü kaufen und mit dem Schlagschrauber selbst einbauen. Dafür sind eine eigene Werkstatt mit Hallenkran und ein Diagnosescanner nötig, und Motoröl und Kühlmittel müssen vorher abgelassen werden.&#10;&#10;Für ein anderes Getriebe Motor und Getriebe als Einheit tauschen."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Zuverlässigkeit und Wartungsfreundlichkeit"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Nebenbei: Im ADS zählen Marke und Alter des Fahrzeugs. Viele Premiummodelle sind zuverlässiger: Ihre Komponenten verschleißen langsamer und fallen seltener aus. Dafür kosten Wartung und Reparatur oft mehr und dauern länger.&#10;&#10;Einfachere Maschinen, besonders ältere Modelle, sind meist günstiger und schneller zu warten. Fahrzeuge mit besonders hoher Wartungsfreundlichkeit lassen sich sogar im Feld mit einer mobilen Werkstatt reparieren."/>
         <text name="ads_tutorial_hot_weather_title" text="Heißes Wetter"/>

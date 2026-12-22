@@ -13,6 +13,10 @@
 The mod includes a temperature model for key systems, advanced battery and alternator simulation, realistic breakdown logic, expanded workshop workflows, service reports, maintenance history, and pre-shift inspections. As a result, vehicle management becomes a strategic part of gameplay: service takes time, poor operation increases the risk of failures, and neglecting machine condition can disrupt critical field work. A responsible farmer who looks after equipment, services it on time, and avoids unnecessary abuse will keep the fleet reliable and avoid serious problems during the season.
 
 Changelog 0.13.3.1:
+- Added engine swaps for every vehicle with a combustion engine you own: another engine of the same model, or the same engine new. Order it at the dealer or in your own workshop, or fit it yourself with the impact wrench, overhead crane and scanner.
+- Engine and transmission can be swapped as one unit to change to another transmission.
+- A removed engine keeps the condition of all its parts on a pallet and can be refitted, stored or sold.
+- Added the Engine Swaps setting: Off, On or ADS Only. By default (ADS Only), the shop no longer changes the engine of vehicles you own.
 - Empty gauge slots now show the same dots before and after engine start.
 - Optimized the service cart and improved its worktop, grips and drawer tools.
 - Tension belts now follow the service cart and the items on its worktop.
@@ -365,6 +369,10 @@ Earlier releases 0.8.4.5-0.8.5.3:
 Der Mod umfasst ein Temperaturmodell für wichtige Systeme, eine erweiterte Batterie- und Lichtmaschinensimulation, realistische Ausfalllogik, erweiterte Werkstattabläufe, Serviceberichte, Wartungshistorie und Vorschicht-Inspektionen. Dadurch wird Fahrzeugmanagement zu einem strategischen Teil des Gameplays: Wartung kostet Zeit, falscher Einsatz erhöht das Ausfallrisiko, und vernachlässigter Maschinenzustand kann wichtige Feldarbeiten gefährden. Ein verantwortungsvoller Landwirt, der seine Technik pflegt, rechtzeitig wartet und unnötige Überlastung vermeidet, hält seinen Fuhrpark zuverlässig und vermeidet ernsthafte Probleme in der Saison.
 
 Changelog 0.13.3.1:
+- Motortausch für alle eigenen Fahrzeuge mit Verbrennungsmotor hinzugefügt: ein anderer Motor desselben Modells oder der gleiche in neu. Beim Händler oder in der eigenen Werkstatt beauftragen oder mit Schlagschrauber, Hallenkran und Scanner selbst einbauen.
+- Motor und Getriebe lassen sich als Einheit tauschen, um auf ein anderes Getriebe zu wechseln.
+- Ein ausgebauter Motor behält auf einer Palette den Zustand aller Teile und kann wieder eingebaut, eingelagert oder verkauft werden.
+- Einstellung „Motortausch“ hinzugefügt: Aus, An oder Nur ADS. Standardmäßig (Nur ADS) ändert der Shop den Motor eigener Fahrzeuge nicht mehr.
 - Unbelegte Anzeigefelder zeigen vor und nach dem Motorstart dieselben Punkte.
 - Servicewagen optimiert und Arbeitsfläche, Griffe und Werkzeuge in der Schublade überarbeitet.
 - Spanngurte folgen jetzt der Form des Servicewagens und der Gegenstände auf seiner Arbeitsfläche.
@@ -710,6 +718,10 @@ Frühere Versionen 0.8.4.5-0.8.5.3:
 Le mod comprend un modèle thermique pour les systèmes clés, une simulation avancée de la batterie et de l'alternateur, une logique de pannes réaliste, des procédures d'atelier étendues, des rapports d'intervention, un historique d'entretien et des inspections avant prise de poste. La gestion du matériel devient ainsi une dimension stratégique du gameplay : l'entretien prend du temps, une mauvaise utilisation augmente le risque de panne, et négliger l'état des machines peut compromettre des travaux de campagne essentiels. Un agriculteur consciencieux qui surveille son matériel, l'entretient à temps et évite les mauvais traitements inutiles conservera une flotte fiable et évitera de graves problèmes en saison.
 
 Changelog 0.13.3.1:
+- Ajout de l’échange moteur pour tous vos véhicules à moteur thermique : un autre moteur du même modèle, ou le même moteur neuf. À commander chez le concessionnaire ou dans votre atelier, ou à monter soi-même avec la clé à chocs, le pont roulant et le scanner.
+- Le moteur et la transmission peuvent être échangés ensemble pour changer de transmission.
+- Un moteur déposé conserve sur une palette l’état de toutes ses pièces ; il peut être remonté, stocké ou vendu.
+- Ajout du réglage « Échange moteur » : Désactivé, Activé ou ADS uniquement. Par défaut (ADS uniquement), la boutique ne change plus le moteur de vos véhicules.
 - Les emplacements des instruments absents affichent les mêmes points avant et après le démarrage.
 - Chariot de service optimisé avec un plateau, des poignées et des outils de tiroir retravaillés.
 - Les sangles épousent désormais la forme du chariot de service et des objets posés sur son plateau.

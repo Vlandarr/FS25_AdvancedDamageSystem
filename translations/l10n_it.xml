@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Sostituisce motore e trasmissione.&#10;Fornito senza olio motore, liquido refrigerante e olio trasmissione."/>
         <text name="ads_ws_engine_swap_required_parts" text="Questo motore richiede anche: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Ripristina le impostazioni di serie."/>
+        <text name="ads_engineSwapMode_label" text="Sostituzione motore"/>
+        <text name="ads_engineSwapMode_tooltip" text="No: il motore si cambia solo nel negozio, come nel gioco base. Sì: sono disponibili sia la sostituzione motore ADS sia le opzioni motore del negozio. Solo ADS: il negozio blocca il motore dei tuoi veicoli e solo una sostituzione motore ADS lo cambia."/>
+        <text name="ads_engineSwapMode_off" text="No"/>
+        <text name="ads_engineSwapMode_on" text="Sì"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Solo ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (solo con sostituzione motore)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Questa parte appartiene al motore. Una sostituzione del motore cambia anche questa."/>
         <text name="ads_ws_progress_action_swap_engine" text="sostituzione motore"/>
         <text name="ads_ws_progress_action_remove_engine" text="smontaggio motore"/>
         <text name="ads_ws_progress_action_install_engine" text="montaggio motore"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Lo sapevi? Le condizioni di lavoro influiscono su più dei componenti del veicolo: riguardano anche i materiali di consumo, ciascuno a modo suo. Per esempio, con carico elevato e alte temperature del motore, l&apos;olio motore brucia prima e perde qualità più in fretta. Un motore consumato può aumentare ancora il consumo d&apos;olio.&#10;&#10;Controlla più spesso lo stato dei tuoi materiali di consumo nella finestra dell&apos;ispezione pre-turno: guarda il veicolo e tieni premuto R."/>
         <text name="ads_tutorial_warranty_title" text="Garanzia"/>
         <text name="ads_tutorial_warranty_message" text="Lo sapevi? I veicoli nuovi in ADS hanno una garanzia di %s mesi di gioco o %s ore di lavoro, a seconda di quale scade prima. In questo periodo i guasti coperti dalla garanzia vengono riparati gratuitamente nell&apos;officina del concessionario.&#10;&#10;Uno stress significativo da olio o grasso insufficiente o filtri intasati può escludere il guasto correlato dalla garanzia e richiedere riparazione preventiva o sostituzione al normale prezzo del concessionario alla restituzione del leasing. I difetti di fabbrica hanno priorità. La manutenzione autonoma corretta è valida. Una riparazione completa o sostituzione avvia un nuovo periodo di valutazione; la sola manutenzione dei consumabili non cancella lo stress passato."/>
+        <text name="ads_tutorial_engine_swap_title" text="Sostituzione motore"/>
+        <text name="ads_tutorial_engine_swap_message" text="Lo sapevi? ADS può sostituire il motore di qualsiasi tuo veicolo con motore a combustione: con un altro motore dello stesso modello o con lo stesso motore nuovo.&#10;&#10;Ordina la sostituzione dal concessionario o nella tua officina. Puoi anche acquistare il motore nel menu ricambi e installarlo da solo con l&apos;avvitatore a impulsi. Servono una tua officina con carroponte e uno scanner diagnostico, e prima vanno scaricati l&apos;olio motore e il liquido refrigerante.&#10;&#10;Per passare a un&apos;altra trasmissione, sostituisci motore e trasmissione come un&apos;unica unità."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Affidabilità e facilità di manutenzione"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="A proposito: in ADS contano marca e età del veicolo. Molti modelli premium sono più affidabili: i loro componenti si consumano più lentamente e si guastano meno. Tuttavia, la loro manutenzione e riparazione spesso costa di più e richiede più tempo.&#10;&#10;Le macchine più semplici, specialmente i modelli più vecchi, sono di solito più economiche e rapide da mantenere. I veicoli particolarmente facili da mantenere possono essere riparati persino sul campo con un&apos;officina mobile."/>
         <text name="ads_tutorial_hot_weather_title" text="Clima caldo"/>

@@ -575,9 +575,10 @@ local engine = E.getHandEngine(byHand)
 equal(engine.kitId, "engineSwap:2", "the wheel works on the fitted engine")
 equal(engine.name, "Farmall 100 C, 100 hp", "and names it")
 equal(engine.isInstalled, true, "it is in the vehicle")
-E.isEnabled = function() return false end
+local swapConfig = ADS_Config.ENGINE_SWAP
+swapConfig.MODE = swapConfig.MODES.OFF
 equal(E.getHandEngine(byHand), nil, "no engine work when swaps are off")
-E.isEnabled = function() return true end
+swapConfig.MODE = swapConfig.MODES.ADS_ONLY
 
 handRefused(removal(), "workshopToolMissing", "no crane, before anyone drains the engine")
 hasTools = true
@@ -689,6 +690,15 @@ handRefused(fitting("3", small, PART_TYPES.USED), "invalidPartType", "used is no
 
 local candidates = P.getInstallCandidates(byHand, ADS_SparePartsBox.ENGINE_ID, nil, worker)
 equal(#candidates, 2, "both engines are offered, the foreign one is not")
+swapConfig.MODE = swapConfig.MODES.OFF
+equal(E.getHandEngine(byHand).isInstalled, false, "an engine that is out can be fitted with swaps off")
+equal(quote(byHand, fitting("3", small), TYPES.PLAYER).allowed, true, "and its order is accepted")
+equal(#P.getInstallCandidates(byHand, ADS_SparePartsBox.ENGINE_ID, nil, worker), 2, "from the same pallets")
+equal(E.isAvailable(byHand), false, "but no workshop offers a swap")
+equal(E.isEnginePart(byHand, "injectorSet"), false, "and no tooltip mentions one")
+swapConfig.MODE = swapConfig.MODES.ADS_ONLY
+equal(E.isEnginePart(byHand, "injectorSet"), true, "tooltip of an engine part")
+equal(E.isEnginePart(byHand, "alternator"), false, "the alternator stays")
 equal(candidates[1].targetId .. "," .. candidates[2].targetId ~= "engineSwap:3,engineSwap:3", true, "each as its engine")
 equal(#P.getInstallCandidates(byHand, "injectorSet", nil, worker), 0, "an engine is no spare injector set")
 

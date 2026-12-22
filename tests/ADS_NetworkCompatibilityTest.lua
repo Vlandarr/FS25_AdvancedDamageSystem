@@ -374,6 +374,8 @@ ADS_Config = {
     normalizeExhaustSmokeSetting = realConfig.normalizeExhaustSmokeSetting,
     normalizeSimulationUpdateDelay = realConfig.normalizeSimulationUpdateDelay,
     normalizeStorageDischargeFactor = realConfig.normalizeStorageDischargeFactor,
+    normalizeEngineSwapMode = realConfig.normalizeEngineSwapMode,
+    ENGINE_SWAP = realConfig.ENGINE_SWAP,
     getDefaultSettingValue = realConfig.getDefaultSettingValue,
     MAINTENANCE = {
         CONSUMABLES_WEAR_MULTIPLIER = 7,
@@ -550,7 +552,7 @@ assertEventRoundTrip(
 local settingsDefaults = ADS_SettingsSyncEvent.emptyNew()
 resetStream()
 settingsDefaults:writeStream(1, serverConnection)
-assertEqual(#stream, 52, "settings field count")
+assertEqual(#stream, 53, "settings field count")
 assertEqual(stream[1][2], ADS_Config.MAINTENANCE.CONSUMABLES_WEAR_MULTIPLIER, "settings float fallback reads config")
 assertEqual(stream[3][2], ADS_Config.COMPONENTS.PASSIVE_WEAR_ENABLED, "settings bool fallback reads config")
 assertDeepEqual(stream[30], {"float32", 1.5}, "storage discharge reuses the old standby-current slot")
@@ -559,12 +561,16 @@ assertDeepEqual(stream[49], {"float32", ADS_Config.MAIN.UPDATE_DELAY}, "active u
 assertDeepEqual(stream[50], {"float32", ADS_Config.MAIN.INACTIVE_UPDATE_DELAY}, "inactive update delay is appended")
 assertDeepEqual(stream[51], {"bool", true}, "tri-wall auto loading keeps its position")
 assertDeepEqual(stream[52], {"bool", true}, "header misses appended")
+assertDeepEqual(stream[53], {"float32", ADS_Config.ENGINE_SWAP.MODES.ADS_ONLY}, "engine swap mode appended")
 settingsDefaults.headerSkipsEnabled = false
 resetStream()
 settingsDefaults:writeStream(1, serverConnection)
 assertDeepEqual(stream[52], {"bool", false}, "explicitly disabled misses survive serialization")
 
 ADS_SettingsPage:generateAllSteps()
+assertDeepEqual(ADS_SettingsPage.steps.engineSwapMode.values, {1, 2, 3}, "engine swap modes: off, on, ADS only")
+ADS_SettingsPage:onEngineSwapModeChanged(2)
+assertEqual(ADS_SettingsPage.pendingConfig.engineSwapMode, ADS_Config.ENGINE_SWAP.MODES.ON, "engine swap mode is pending")
 assertDeepEqual(ADS_SettingsPage.steps.storageDischarge.values, {0, 0.5, 1, 1.5, 2}, "storage discharge options")
 assertDeepEqual(ADS_SettingsPage.steps.storageDischarge.texts, {"0%", "50%", "100%", "150%", "200%"},
     "storage discharge labels")

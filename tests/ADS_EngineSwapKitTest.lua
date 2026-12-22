@@ -160,11 +160,11 @@ end
 equal(hasKits(tractor, target), false, "the vehicle shop sells no kits")
 equal(select(2, S.quoteOrder(nil, {{componentId = "engineSwap:3", tier = "OEM", count = 1}}, target)),
     S.ERRORS.INVALID, "a kit order without a vehicle is refused")
-config.ENABLED = false
+config.MODE = config.MODES.OFF
 equal(hasKits(tractor), false, "no kits when switched off")
 equal(select(2, S.quoteOrder(tractor, {{componentId = "engineSwap:3", tier = "OEM", count = 1}})),
     S.ERRORS.INVALID, "nor orders for them")
-config.ENABLED = true
+config.MODE = config.MODES.ADS_ONLY
 table.remove(applicable)
 equal(hasKits(tractor), false, "no kits without a combustion engine")
 applicable[#applicable + 1] = "cylinderPistonCranktrain"

@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Replaces engine and transmission.&#10;Comes without engine oil, coolant and transmission oil."/>
         <text name="ads_ws_engine_swap_required_parts" text="This engine also needs: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Resets tuning to stock settings."/>
+        <text name="ads_engineSwapMode_label" text="Engine Swaps"/>
+        <text name="ads_engineSwapMode_tooltip" text="Off: engines change only in the vehicle shop, as in the base game. On: ADS engine swaps and the shop&apos;s engine options are both available. ADS Only: the shop locks the engine of vehicles you own, and only an ADS engine swap changes it."/>
+        <text name="ads_engineSwapMode_off" text="Off"/>
+        <text name="ads_engineSwapMode_on" text="On"/>
+        <text name="ads_engineSwapMode_adsOnly" text="ADS Only"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (engine swap only)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="This part belongs to the engine. An engine swap replaces it too."/>
         <text name="ads_ws_progress_action_swap_engine" text="engine swap"/>
         <text name="ads_ws_progress_action_remove_engine" text="engine removal"/>
         <text name="ads_ws_progress_action_install_engine" text="engine installation"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Did you know? Working conditions affect more than your vehicle's components: they also affect consumables, each in its own way. For example, under heavy engine load and at high engine temperatures, engine oil burns off faster and loses quality more quickly. A worn engine can increase oil consumption even further.&#10;&#10;Check the condition of your consumables more often in the pre-operation inspection window: look at the vehicle and hold R."/>
         <text name="ads_tutorial_warranty_title" text="Warranty"/>
         <text name="ads_tutorial_warranty_message" text="Did you know? New vehicles in ADS come with a warranty lasting %s in-game months or %s operating hours, whichever comes first. During this period, faults covered by the warranty are repaired free of charge at the dealer workshop.&#10;&#10;Substantial stress from insufficient oil or grease or clogged filters may exclude the related failure from warranty and require preventive repair or replacement at the ordinary dealer price on lease return. Factory defects take priority. Correct self-service is valid. Proper component repair or replacement starts a new assessment period; consumable service alone does not erase past stress."/>
+        <text name="ads_tutorial_engine_swap_title" text="Engine Swaps"/>
+        <text name="ads_tutorial_engine_swap_message" text="Did you know? ADS can swap the engine of any vehicle you own that has a combustion engine: for another engine of the same model, or for the same engine new.&#10;&#10;Order the swap at the dealer or in your own workshop. You can also buy the engine in the parts menu and fit it yourself with the impact wrench. That takes your own workshop with an overhead crane and a diagnostic scanner, and the engine oil and coolant must be drained first.&#10;&#10;To change to another transmission, swap the engine and transmission as one unit."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Reliability and Maintainability"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="By the way, in ADS, a vehicle's brand and age matter. Many premium models are more reliable: their components wear more slowly and fail less often. However, servicing and repairing them often costs more and takes longer.&#10;&#10;Simpler machines, especially older models, are usually cheaper and faster to maintain. Vehicles with especially high maintainability can even be repaired in the field with a mobile workshop."/>
         <text name="ads_tutorial_hot_weather_title" text="Hot Weather"/>

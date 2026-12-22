@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Vaihtaa moottorin ja vaihteiston.&#10;Toimitetaan ilman moottoriöljyä, jäähdytysnestettä ja vaihteistoöljyä."/>
         <text name="ads_ws_engine_swap_required_parts" text="Tämä moottori tarvitsee myös: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Palauttaa virityksen vakioasetuksiin."/>
+        <text name="ads_engineSwapMode_label" text="Moottorin vaihto"/>
+        <text name="ads_engineSwapMode_tooltip" text="Pois: moottori vaihtuu vain kaupassa, kuten peruspelissä. Päällä: sekä ADS-moottorin vaihto että kaupan moottorivaihtoehdot ovat käytössä. Vain ADS: kauppa lukitsee omistamiesi ajoneuvojen moottorin, ja sen voi vaihtaa vain ADS-moottorin vaihdolla."/>
+        <text name="ads_engineSwapMode_off" text="Pois"/>
+        <text name="ads_engineSwapMode_on" text="Päällä"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Vain ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (vain moottorin vaihdolla)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Tämä osa kuuluu moottoriin. Moottorin vaihto uusii myös sen."/>
         <text name="ads_ws_progress_action_swap_engine" text="moottorin vaihto"/>
         <text name="ads_ws_progress_action_remove_engine" text="moottorin irrotus"/>
         <text name="ads_ws_progress_action_install_engine" text="moottorin asennus"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Tiesitkö? Työolot vaikuttavat enempään kuin ajoneuvon komponentteihin: ne vaikuttavat myös kuluvista tarvikkeisiin, kukin tavallaan. Esimerkiksi suurella moottorikuormalla ja korkeilla lämpötiloilla moottoriöljy palaa nopeammin ja menettää laatuansa nopeammin. Kulunut moottori voi lisätä öljynkulutusta entisestään.&#10;&#10;Tarkista kuluvien tarvikkeiden kunto useammin vuoroa edeltävän tarkastuksen ikkunassa: katso ajoneuvoa ja pidä R pohjassa."/>
         <text name="ads_tutorial_warranty_title" text="Takuu"/>
         <text name="ads_tutorial_warranty_message" text="Tiesitkö? ADS:n uusilla ajoneuvoilla on takuu, joka kestää %s pelikuukautta tai %s käyttötuntia, kumpi täyttyy ensin. Tällä aikavälillä takuun kattamat viat korjataan maksutta jälleenmyyjän korjaamossa.&#10;&#10;Öljyn tai rasvan puutteen tai tukkeutuneiden suodattimien aiheuttama merkittävä rasitus voi sulkea siihen liittyvän vian takuun ulkopuolelle ja edellyttää ennaltaehkäisevää korjausta tai vaihtoa tavalliseen jälleenmyyjän hintaan leasingpalautuksessa. Valmistusvirheillä on etusija. Asianmukainen oma huolto on sallittu. Kunnollinen korjaus tai vaihto aloittaa uuden arviointijakson; pelkkä kulutustarvikkeiden huolto ei poista aiempaa rasitushistoriaa."/>
+        <text name="ads_tutorial_engine_swap_title" text="Moottorin vaihto"/>
+        <text name="ads_tutorial_engine_swap_message" text="Tiesitkö, että ADS voi vaihtaa moottorin jokaiseen omistamaasi polttomoottoriajoneuvoon? Saman mallin toiseen moottoriin tai samanlaiseen uuteen.&#10;&#10;Tilaa vaihto jälleenmyyjältä tai omasta korjaamostasi. Voit myös ostaa moottorin osavalikosta ja asentaa sen itse iskuvääntimellä. Siihen tarvitaan oma korjaamo, jossa on siltanosturi, sekä diagnostiikkaskanneri, ja moottoriöljy ja jäähdytysneste on laskettava ensin pois.&#10;&#10;Jos haluat toisen vaihteiston, vaihda moottori ja vaihteisto yhtenä yksikkönä."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Luotettavuus ja huollettavuus"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Muuten: ADS:ssä ajoneuvon merkillä ja iällä on väliä. Monet premium-mallit ovat luotettavampia: niiden komponentit kuluvat hitaammin ja hajoavat harvemmin. Niiden huolto ja korjaus kuitenkin maksavat usein enemmän ja kestävät kauemmin.&#10;&#10;Yksinkertaisemmat koneet, erityisesti vanhemmat mallit, ovat yleensä halvempia ja nopeampia huoltaa. Erityisen hyvin huollettavat ajoneuvot voi korjata jopa kentällä liikkuvalla korjaamolla."/>
         <text name="ads_tutorial_hot_weather_title" text="Kuuma sää"/>

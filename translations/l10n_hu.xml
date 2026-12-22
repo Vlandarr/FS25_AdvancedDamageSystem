@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="A motort és a váltót is kicseréli.&#10;Motorolaj, hűtőfolyadék és váltóolaj nélkül érkezik."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ehhez a motorhoz ez is kell: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="A tuningot gyári beállításra állítja vissza."/>
+        <text name="ads_engineSwapMode_label" text="Motorcsere"/>
+        <text name="ads_engineSwapMode_tooltip" text="Ki: a motor csak a boltban módosítható, mint az alapjátékban. Be: az ADS motorcsere és a bolt motoropciói is elérhetők. Csak ADS: a bolt zárolja a saját járművek motorját, és csak ADS motorcserével módosítható."/>
+        <text name="ads_engineSwapMode_off" text="Ki"/>
+        <text name="ads_engineSwapMode_on" text="Be"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Csak ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (csak motorcserével)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Ez az alkatrész a motorhoz tartozik. Motorcserekor ezt is kicserélik."/>
         <text name="ads_ws_progress_action_swap_engine" text="motorcsere"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor kiszerelése"/>
         <text name="ads_ws_progress_action_install_engine" text="motor beszerelése"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Tudtad? Az üzemi körülmények többre is hatnak, mint a jármű alkatrészei: a fogyóeszközöket is érintik, minden másképp. Például nagy motorterhelésnél és magas motorhőmérsékletnél a motorolaj gyorsabban elég, és hamarabb romlik a minősége. A kopott motor tovább növelheti az olajfogyasztást.&#10;&#10;Gyakrabban ellenőrizd a fogyóeszközök állapotát a műszak előtti átvizsgálás ablakában: nézd a járművet, és tartsd lenyomva az R billentyűt."/>
         <text name="ads_tutorial_warranty_title" text="Garancia"/>
         <text name="ads_tutorial_warranty_message" text="Tudtad? Az ADS új járművei %s játékhónapig vagy %s üzemóráig tartó garanciával rendelkeznek, attól függően, melyik telik el előbb. Ez idő alatt a garancia által fedett hibákat a kereskedő műhelyében ingyenesen javítják.&#10;&#10;Az olaj- vagy zsírhiány vagy eltömődött szűrők okozta jelentős terhelés kizárhatja a kapcsolódó hibát a garanciából, és megelőző javítást vagy cserét igényelhet a szokásos kereskedői áron lízingvisszaadáskor. A gyártási hibák elsőbbséget élveznek. A megfelelő saját karbantartás megengedett. A teljes javítás vagy csere új értékelési időszakot indít; a fogyóanyagok szervizelése önmagában nem törli a korábbi terhelést."/>
+        <text name="ads_tutorial_engine_swap_title" text="Motorcsere"/>
+        <text name="ads_tutorial_engine_swap_message" text="Tudtad, hogy az ADS bármely saját, belső égésű motoros járműved motorját ki tudja cserélni? Ugyanazon modell másik motorjára vagy ugyanolyan új motorra.&#10;&#10;Rendeld meg a cserét a kereskedőnél vagy a saját műhelyedben. A motort az alkatrészmenüben is megveheted, és ütvecsavarozóval magad is beszerelheted. Ehhez saját műhely kell híddaruval és diagnosztikai szkennerrel, a motorolajat és a hűtőfolyadékot pedig előbb le kell ereszteni.&#10;&#10;Ha másik váltót szeretnél, a motort és a váltót egy egységként cseréld."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Megbízhatóság és javíthatóság"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Egyébként az ADS-ben számít a jármű márkája és kora. Sok prémium modell megbízhatóbb: az alkatrészei lassabban kopnak és ritkábban hibásodnak meg. Ugyanakkor a szervizelésük és javításuk gyakran többe kerül és tovább tart.&#10;&#10;Az egyszerűbb gépek, különösen a régebbi modellek, általában olcsóbban és gyorsabban karbantarthatók. A különösen jó javíthatóságú járművek akár terepen is javíthatók mobil műhellyel."/>
         <text name="ads_tutorial_hot_weather_title" text="Forró időjárás"/>

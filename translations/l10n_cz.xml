@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Vymění motor a převodovku.&#10;Dodává se bez motorového oleje, chladicí kapaliny a převodového oleje."/>
         <text name="ads_ws_engine_swap_required_parts" text="Tento motor dále potřebuje: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Vrátí ladění na sériové nastavení."/>
+        <text name="ads_engineSwapMode_label" text="Výměna motoru"/>
+        <text name="ads_engineSwapMode_tooltip" text="Vypnuto: motor lze změnit pouze v obchodě jako v základní hře. Zapnuto: dostupná je výměna motoru ADS i volby motoru v obchodě. Pouze ADS: obchod uzamkne motor vlastněných vozidel a změní ho pouze výměna motoru ADS."/>
+        <text name="ads_engineSwapMode_off" text="Vypnuto"/>
+        <text name="ads_engineSwapMode_on" text="Zapnuto"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Pouze ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (pouze výměnou motoru)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Tento díl patří k motoru. Při výměně motoru se vymění také."/>
         <text name="ads_ws_progress_action_swap_engine" text="výměna motoru"/>
         <text name="ads_ws_progress_action_remove_engine" text="demontáž motoru"/>
         <text name="ads_ws_progress_action_install_engine" text="montáž motoru"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Věděli jste? Provozní podmínky ovlivňují více než jen komponenty vozidla: dopadají i na spotřební materiál, každý jiným způsobem. Například při velkém zatížení a vysoké teplotě motoru se motorový olej rychleji vypaluje a dříve ztrácí kvalitu. Ojetý motor může spotřebu oleje ještě zvýšit.&#10;&#10;Stav spotřebního materiálu proto častěji kontrolujte v okně předprovozní prohlídky: podívejte se na vozidlo a podržte R."/>
         <text name="ads_tutorial_warranty_title" text="Záruka"/>
         <text name="ads_tutorial_warranty_message" text="Věděli jste? Nová vozidla mají v ADS záruku na %s herních měsíců nebo %s provozních hodin, podle toho, co nastane dříve. Po tuto dobu se záruční závady opraví v dílně prodejce zdarma.&#10;&#10;Výrazné zatížení nedostatkem oleje či maziva nebo ucpanými filtry může vyloučit související poruchu ze záruky a vyžadovat preventivní opravu či výměnu za běžnou cenu prodejce při vrácení leasingu. Výrobní vady mají přednost. Správná vlastní údržba je platná. Řádná oprava či výměna zahájí nové období hodnocení; samotná údržba spotřebních dílů nesmaže historii zatížení."/>
+        <text name="ads_tutorial_engine_swap_title" text="Výměna motoru"/>
+        <text name="ads_tutorial_engine_swap_message" text="Víte, že ADS umí vyměnit motor každého vašeho vozidla se spalovacím motorem? Za jiný motor stejného modelu, nebo za stejný nový.&#10;&#10;Výměnu objednejte u prodejce nebo ve vlastní dílně. Motor si také můžete koupit v nabídce dílů a namontovat ho sami rázovým utahovákem. K tomu potřebujete vlastní dílnu s mostovým jeřábem a diagnostický skener a nejprve je nutné vypustit motorový olej a chladicí kapalinu.&#10;&#10;Chcete-li jinou převodovku, vyměňte motor a převodovku jako jeden celek."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Spolehlivost a udržovatelnost"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Mimochodem, v ADS záleží na značce a stáří vozidla. Mnoho prémiových modelů je spolehlivějších: jejich komponenty se opotřebovávají pomaleji a méně často selhávají. Servis a opravy je však často stojí více a trvají déle.&#10;&#10;Jednodušší stroje, zejména starší modely, bývají levnější a rychlejší na údržbu. Vozidla s mimořádně vysokou udržovatelností lze opravit i v terénu mobilní dílnou."/>
         <text name="ads_tutorial_hot_weather_title" text="Horké počasí"/>

@@ -206,6 +206,7 @@ local SETTINGS_ACCESS_RULES = {
     {"ads_vehicleLifespan"},
     {"ads_passiveWear"},
     {"ads_headerSkips"},
+    {"ads_engineSwapMode"},
     {"ads_reinitializeVehicles"},
     {"ads_systemStressRate"},
     {"ads_batteryCapacity"},
@@ -569,6 +570,12 @@ function M:initializeSettingsPageControls(targetPage)
         "onTriWallAutoLoadChanged",
         g_i18n:getText("ads_triWallAutoLoad_label"),
         g_i18n:getText("ads_triWallAutoLoad_tooltip")
+    )
+    page.ads_engineSwapMode = M:addMultiTextOption(
+        page, "onEngineSwapModeChanged",
+        M.steps.engineSwapMode.texts,
+        g_i18n:getText("ads_engineSwapMode_label"),
+        g_i18n:getText("ads_engineSwapMode_tooltip")
     )
     page.ads_puddleFadeSpeed = M:addMultiTextOption(
         page, "onPuddleFadeSpeedChanged",
@@ -1062,6 +1069,9 @@ function M:updateADSSettings(currentPage)
     setIndex(currentPage.ads_coolingSlowdownPower, steps.thermalPower.values, pending.coolingSlowdownPower)
     setIndex(currentPage.ads_cloggingSpeed, steps.cloggingSpeed.values, pending.cloggingSpeed)
     setIndex(currentPage.ads_lubricationDryingSpeed, steps.lubricationDryingSpeed.values, pending.lubricationDryingSpeed)
+    if currentPage.ads_engineSwapMode ~= nil then
+        setIndex(currentPage.ads_engineSwapMode, steps.engineSwapMode.values, pending.engineSwapMode)
+    end
     if currentPage.ads_puddleFadeSpeed ~= nil then
         setIndex(currentPage.ads_puddleFadeSpeed, steps.puddleFadeSpeed.values, pending.puddleFadeSpeed)
     end
@@ -1194,6 +1204,10 @@ function M:onPassiveWearChanged(state)
 end
 function M:onHeaderSkipsChanged(state)
     setPendingValue("headerSkipsEnabled", (state == BinaryOptionElement.STATE_RIGHT))
+end
+
+function M:onEngineSwapModeChanged(state)
+    setPendingValue("engineSwapMode", M.steps.engineSwapMode.values[state])
 end
 
 function M.showReinitializeVehiclesResult(reinitializedCount, busyCount, skippedCount)
@@ -1890,6 +1904,18 @@ function M:generateAllSteps()
             g_i18n:getText("ads_aiWorkerTargetStress_verySensitive"),
         }
     }
+
+    do
+        local modes = ADS_Config.ENGINE_SWAP.MODES
+        self.steps.engineSwapMode = {
+            values = {modes.OFF, modes.ON, modes.ADS_ONLY},
+            texts = {
+                g_i18n:getText("ads_engineSwapMode_off"),
+                g_i18n:getText("ads_engineSwapMode_on"),
+                g_i18n:getText("ads_engineSwapMode_adsOnly")
+            }
+        }
+    end
 
     self.steps.aiWorkerMinSpeed = createSteps(3, 8, 1, function(v)
         return string.format("%d km/h", v)

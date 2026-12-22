@@ -104,6 +104,14 @@ M.BY_THE_WAY_TIPS = {
             local months, operatingHours = ADS_Warranty.getFactoryWarrantyLimits()
             return {formatTutorialNumber(months), formatTutorialNumber(operatingHours)}
         end
+    },
+    {
+        messageId = "ENGINE_SWAP",
+        messageKey = "ads_tutorial_engine_swap_message",
+        titleKey = "ads_tutorial_engine_swap_title",
+        getIsEligible = function()
+            return ADS_Config.ENGINE_SWAP.MODE ~= ADS_Config.ENGINE_SWAP.MODES.OFF
+        end
     }
 }
 

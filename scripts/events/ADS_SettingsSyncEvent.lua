@@ -71,6 +71,7 @@ local SETTINGS_SCHEMA = {
     { "inactiveUpdateDelay", "float", { "MAIN", "INACTIVE_UPDATE_DELAY" } },
     { "triWallAutoLoad", "bool", { "TRIWALL_PALLET", "AUTO_LOAD_ENABLED" } },
     { "headerSkipsEnabled", "bool", { "COMPONENTS", "HEADER_SKIPS_ENABLED" } },
+    { "engineSwapMode", "float", { "ENGINE_SWAP", "MODE" } },
 }
 
 local STREAM_WRITERS = {
@@ -146,6 +147,9 @@ function ADS_SettingsSyncEvent.applyConfigValues(values)
         end
         if definition[1] == "storageDischargeFactor" then
             value = storageFactor
+        end
+        if definition[1] == "engineSwapMode" then
+            value = ADS_Config.normalizeEngineSwapMode(value)
         end
         if definition[2] == "float" and definition[3][2] == "OWN_WORKSHOP" then
             value = tonumber(value) or 1

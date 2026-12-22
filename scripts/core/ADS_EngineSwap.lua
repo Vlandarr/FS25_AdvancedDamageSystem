@@ -38,8 +38,14 @@
 -- to the first motor configuration; the store label stays as labelHp and
 -- is the hp when no curve can be read.
 --
--- Shop lock: engine options are chosen only on the new-purchase store page.
--- When the shop customizes an owned vehicle (new or used alike), its engine
+-- Mode (ENGINE_SWAP.MODE, a setting): OFF leaves engines to the shop, as in the
+-- base game, ON offers swaps besides the shop, ADS_ONLY (default) locks the
+-- shop. Switched off, no kit is sold and no engine is taken out or ordered,
+-- but a vehicle whose engine is out still takes one by hand, and a pending
+-- engine change still finishes.
+--
+-- Shop lock (ADS_ONLY): engine options are chosen only on the new-purchase store
+-- page. When the shop customizes an owned vehicle (new or used alike), its engine
 -- row offers only the fitted option and moves below the other rows: a row
 -- with a single option may refuse the controller focus
 -- (MultiTextOptionElement:canReceiveFocus), and as the first row it would
@@ -501,14 +507,37 @@ local function getConfig()
     return ADS_Config ~= nil and ADS_Config.ENGINE_SWAP or {}
 end
 
+local function isMode(name)
+    local config = getConfig()
+    return config.MODE ~= nil and config.MODE == config.MODES[name]
+end
+
 function M.isEnabled()
-    return getConfig().ENABLED ~= false
+    return not isMode("OFF")
+end
+
+local function hasCombustionEngine(vehicle)
+    return getMotorConfigItems(vehicle) ~= nil and #M.getSwapPartIds(vehicle) > 0
 end
 
 --- Whether the engine of the vehicle can be swapped at all, if only for the
 --- same one new: every combustion engine (both sides).
 function M.isAvailable(vehicle)
-    return M.isEnabled() and getMotorConfigItems(vehicle) ~= nil and #M.getSwapPartIds(vehicle) > 0
+    return M.isEnabled() and hasCombustionEngine(vehicle)
+end
+
+--- Whether an engine swap of the vehicle also replaces the part; false while
+--- swaps are off.
+function M.isEnginePart(vehicle, componentId)
+    if not M.isAvailable(vehicle) then
+        return false
+    end
+    for _, partId in ipairs(M.getSwapPartIds(vehicle)) do
+        if partId == componentId then
+            return true
+        end
+    end
+    return false
 end
 
 --- Whether a kit id stands for engine and transmission as one unit.
@@ -1479,12 +1508,17 @@ ADS_Maintenance.registerProcedureType(SWAP_ENGINE, {
 local REMOVE_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.REMOVE_ENGINE
 local INSTALL_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.INSTALL_ENGINE
 
+-- With swaps switched off, a vehicle whose engine is out still takes one.
+local function isHandWorkAvailable(vehicle)
+    return hasCombustionEngine(vehicle) and (M.isEnabled() or #M.getInstalledPartIds(vehicle) == 0)
+end
+
 --- The engine of the vehicle as the impact wrench works on it (both sides):
 --- {kitId, name, isInstalled, powertrainId}, isInstalled while any of its
 --- parts is on the vehicle; powertrainId is the kit id with the transmission,
 --- nil when that is no unit here. Nil for a vehicle without a combustion engine.
 function M.getHandEngine(vehicle)
-    if not M.isAvailable(vehicle) then
+    if not isHandWorkAvailable(vehicle) then
         return nil
     end
     for _, option in ipairs(M.getSwapTargets(vehicle)) do
@@ -1622,7 +1656,7 @@ ADS_Maintenance.registerProcedureType(INSTALL_ENGINE, {
         if not ADS_PlayerWorkshop.isSelfService(ctx) then
             return false, "selfServiceOnly"
         end
-        if not isKitAvailable(vehicle, procedure.targetId) then
+        if not isHandWorkAvailable(vehicle) or M.getKitOption(vehicle, procedure.targetId) == nil then
             return false, "engineSwapUnavailable"
         end
         if not isEngineMake(procedure.partType) then
@@ -1682,8 +1716,7 @@ end
 -- ==========================================================
 
 local function isOwnedEngineLocked()
-    -- Without swaps the shop stays the only way to change an engine.
-    return M.isEnabled() and getConfig().LOCK_OWNED_ENGINE ~= false
+    return M.isEnabled() and not isMode("ON")
 end
 
 -- One engine row cut to the fitted option, so it offers no other engine.

@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Motoru ve şanzımanı değiştirir.&#10;Motor yağı, soğutma sıvısı ve şanzıman yağı olmadan gelir."/>
         <text name="ads_ws_engine_swap_required_parts" text="Bu motor için ayrıca gerekli: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Ayarları standart değerlere döndürür."/>
+        <text name="ads_engineSwapMode_label" text="Motor değişimi"/>
+        <text name="ads_engineSwapMode_tooltip" text="Kapalı: motor yalnızca mağazada değişir, temel oyundaki gibi. Açık: hem ADS motor değişimi hem de mağazadaki motor seçenekleri kullanılabilir. Yalnızca ADS: mağaza sahip olduğunuz araçların motorunu kilitler, motoru yalnızca ADS motor değişimi değiştirir."/>
+        <text name="ads_engineSwapMode_off" text="Kapalı"/>
+        <text name="ads_engineSwapMode_on" text="Açık"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Yalnızca ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (yalnızca motor değişimiyle)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Bu parça motora aittir. Motor değişimi onu da yeniler."/>
         <text name="ads_ws_progress_action_swap_engine" text="motor değişimi"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor sökümü"/>
         <text name="ads_ws_progress_action_install_engine" text="motor montajı"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Biliyor muydunuz? Çalışma koşulları yalnızca araç bileşenlerini değil, sarf malzemelerini de etkiler; her birini farklı şekilde. Örneğin ağır motor yükü ve yüksek motor sıcaklıklarında motor yağı daha hızlı yanar ve kalitesini daha çabuk kaybeder. Yıpranmış bir motor yağ tüketimini daha da artırabilir.&#10;&#10;Sarf malzemelerinizin durumunu vardiya öncesi denetim penceresinde daha sık kontrol edin: araca bakın ve R tuşuna basılı tutun."/>
         <text name="ads_tutorial_warranty_title" text="Garanti"/>
         <text name="ads_tutorial_warranty_message" text="Biliyor muydunuz? ADS&apos;deki yeni araçlar, hangisi önce dolarsa ona göre %s oyun ayı veya %s çalışma saati garantilidir. Bu süre içinde garanti kapsamındaki arızalar bayi servisinde ücretsiz onarılır.&#10;&#10;Yetersiz yağ veya gres ya da tıkalı filtrelerin neden olduğu önemli stres, ilgili arızayı garanti dışında bırakabilir ve kiralık araç iadesinde normal bayi fiyatıyla önleyici onarım veya değişim gerektirebilir. Fabrika kusurları önceliklidir. Doğru şekilde kendi bakımınızı yapmanız geçerlidir. Tam onarım veya değişim yeni değerlendirme dönemini başlatır; yalnızca sarf malzemesi bakımı geçmiş stresi silmez."/>
+        <text name="ads_tutorial_engine_swap_title" text="Motor değişimi"/>
+        <text name="ads_tutorial_engine_swap_message" text="Biliyor muydunuz? ADS, sahip olduğunuz içten yanmalı motorlu her aracın motorunu değiştirebilir: aynı modelin başka bir motoruyla veya aynı motorun yenisiyle.&#10;&#10;Değişimi bayide veya kendi atölyenizde sipariş edin. Motoru parça menüsünden satın alıp darbeli anahtarla kendiniz de takabilirsiniz. Bunun için tavan vinci olan kendi atölyeniz ve bir arıza tespit tarayıcısı gerekir; önce motor yağı ve soğutma sıvısı boşaltılmalıdır.&#10;&#10;Başka bir şanzımana geçmek için motoru ve şanzımanı tek bir ünite olarak değiştirin."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Güvenilirlik ve Bakım Kolaylığı"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Bu arada ADS&apos;de aracın markası ve yaşı önemlidir. Birçok premium model daha güvenilirdir: bileşenleri daha yavaş aşınır ve daha az arızalanır. Ancak bakımları ve onarımları genellikle daha pahalıdır ve daha uzun sürer.&#10;&#10;Daha basit makineler, özellikle eski modeller, genellikle daha ucuz ve daha hızlı bakılır. Bakım kolaylığı özellikle yüksek olan araçlar mobil servisle sahada bile onarılabilir."/>
         <text name="ads_tutorial_hot_weather_title" text="Sıcak Hava"/>

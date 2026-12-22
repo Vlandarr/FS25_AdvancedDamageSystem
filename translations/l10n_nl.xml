@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Vervangt motor en transmissie.&#10;Wordt geleverd zonder motorolie, koelvloeistof en transmissieolie."/>
         <text name="ads_ws_engine_swap_required_parts" text="Deze motor heeft ook nodig: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Zet tuning terug naar standaardinstellingen."/>
+        <text name="ads_engineSwapMode_label" text="Motorruil"/>
+        <text name="ads_engineSwapMode_tooltip" text="Uit: de motor verandert alleen in de winkel, zoals in het basisspel. Aan: zowel de ADS-motorruil als de motoropties in de winkel zijn beschikbaar. Alleen ADS: de winkel vergrendelt de motor van je eigen voertuigen en alleen een ADS-motorruil verandert hem."/>
+        <text name="ads_engineSwapMode_off" text="Uit"/>
+        <text name="ads_engineSwapMode_on" text="Aan"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Alleen ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (alleen via motorruil)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Dit onderdeel hoort bij de motor. Een motorruil vervangt het ook."/>
         <text name="ads_ws_progress_action_swap_engine" text="motorruil"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor demonteren"/>
         <text name="ads_ws_progress_action_install_engine" text="motor monteren"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Wist je dat? Werkomstandigheden hebben niet alleen invloed op de onderdelen van je voertuig, maar ook op de verbruiksmiddelen, elk op zijn eigen manier. Bij zware motorbelasting en hoge motortemperaturen verbrandt motorolie bijvoorbeeld sneller en verliest ze sneller haar kwaliteit. Een versleten motor kan het olieverbruik nog verder verhogen.&#10;&#10;Controleer de staat van je verbruiksmiddelen vaker in het inspectievenster vóór gebruik: kijk naar het voertuig en houd R ingedrukt."/>
         <text name="ads_tutorial_warranty_title" text="Garantie"/>
         <text name="ads_tutorial_warranty_message" text="Wist je dat? Nieuwe voertuigen in ADS hebben een garantie van %s spelmaanden of %s bedrijfsuren, afhankelijk van wat het eerst bereikt wordt. In die periode worden storingen die onder de garantie vallen gratis gerepareerd bij de dealerwerkplaats.&#10;&#10;Aanzienlijke belasting door onvoldoende olie of vet of verstopte filters kan de betreffende storing van garantie uitsluiten en preventieve reparatie of vervanging tegen de normale dealerprijs bij lease-inlevering vereisen. Fabrieksfouten hebben voorrang. Correct eigen onderhoud is toegestaan. Een volledige reparatie of vervanging begint een nieuwe beoordelingsperiode; onderhoud aan verbruiksartikelen alleen wist eerdere belasting niet."/>
+        <text name="ads_tutorial_engine_swap_title" text="Motorruil"/>
+        <text name="ads_tutorial_engine_swap_message" text="Wist je dat ADS de motor van elk eigen voertuig met verbrandingsmotor kan ruilen? Voor een andere motor van hetzelfde model of voor dezelfde motor in nieuwe staat.&#10;&#10;Bestel de motorruil bij de dealer of in je eigen werkplaats. Je kunt de motor ook in het onderdelenmenu kopen en zelf monteren met de slagmoersleutel. Daarvoor heb je een eigen werkplaats met bovenloopkraan en een diagnosescanner nodig, en moeten de motorolie en koelvloeistof eerst worden afgetapt.&#10;&#10;Wil je een andere transmissie, ruil dan motor en transmissie als één geheel."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Betrouwbaarheid en onderhoudbaarheid"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="Trouwens, in ADS doen merk en leeftijd van een voertuig ertoe. Veel premiummodellen zijn betrouwbaarder: hun onderdelen slijten langzamer en gaan minder vaak kapot. Onderhoud en reparatie zijn echter vaak duurder en duren langer.&#10;&#10;Eenvoudigere machines, vooral oudere modellen, zijn meestal goedkoper en sneller te onderhouden. Voertuigen met een bijzonder hoge onderhoudbaarheid kunnen zelfs op het veld worden gerepareerd door een mobiele werkplaats."/>
         <text name="ads_tutorial_hot_weather_title" text="Warm weer"/>

@@ -392,10 +392,18 @@ local newScreen = {}
 ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)
 equal(#newScreen.configSelection.options[1][2].options, 3, "new purchase keeps every engine option")
 
-ADS_Config = { ENGINE_SWAP = { LOCK_OWNED_ENGINE = false } }
-local unlockedScreen = {}
-ShopConfigScreen.processStoreItemConfigurations(unlockedScreen, storeItem, owned)
-equal(#unlockedScreen.configSelection.options[1][2].options, 3, "setting off leaves the shop as is")
+local modes = { OFF = 1, ON = 2, ADS_ONLY = 3 }
+for name, mode in pairs(modes) do
+    ADS_Config = { ENGINE_SWAP = { MODES = modes, MODE = mode } }
+    local isLocked = name == "ADS_ONLY"
+    local modeScreen = {}
+    ShopConfigScreen.processStoreItemConfigurations(modeScreen, storeItem, owned)
+    local rows = modeScreen.configSelection.options[1]
+    equal(#rows[2].options, isLocked and 1 or 3, "shop engine options, " .. name)
+    ChangeVehicleConfigEvent.run({ vehicle = owned, vehicleBuyData = { configurations = { motor = 3 } } })
+    equal(appliedConfigurations.motor, isLocked and 2 or 3, "engine bought in the shop, " .. name)
+    equal(M.isEnabled(), name ~= "OFF", "swaps offered, " .. name)
+end
 ADS_Config = nil
 
 ChangeVehicleConfigEvent.run({ vehicle = owned, vehicleBuyData = { configurations = { motor = 3, baseColor = 1 } } })

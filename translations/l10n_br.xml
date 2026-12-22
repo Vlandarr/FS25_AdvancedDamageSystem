@@ -205,6 +205,13 @@
         <text name="ads_ws_powertrain_swap_description" text="Substitui o motor e a transmissão.&#10;Vem sem óleo do motor, líquido de arrefecimento e óleo de transmissão."/>
         <text name="ads_ws_engine_swap_required_parts" text="Este motor também precisa de: %s"/>
         <text name="ads_ws_engine_swap_tuning_reset" text="Restaura os ajustes originais."/>
+        <text name="ads_engineSwapMode_label" text="Troca de motor"/>
+        <text name="ads_engineSwapMode_tooltip" text="Desligado: o motor só muda na loja, como no jogo base. Ligado: estão disponíveis a troca de motor do ADS e as opções de motor da loja. Só ADS: a loja bloqueia o motor dos seus veículos e só uma troca de motor do ADS o altera."/>
+        <text name="ads_engineSwapMode_off" text="Desligado"/>
+        <text name="ads_engineSwapMode_on" text="Ligado"/>
+        <text name="ads_engineSwapMode_adsOnly" text="Só ADS"/>
+        <text name="ads_engine_swap_shop_locked" text="%s (só com troca de motor)"/>
+        <text name="ads_ws_tip_component_engine_swap" text="Esta peça faz parte do motor. Uma troca de motor também a substitui."/>
         <text name="ads_ws_progress_action_swap_engine" text="troca de motor"/>
         <text name="ads_ws_progress_action_remove_engine" text="desmontagem do motor"/>
         <text name="ads_ws_progress_action_install_engine" text="instalação do motor"/>
@@ -2099,6 +2106,8 @@
         <text name="ads_tutorial_consumables_wear_message" text="Você sabia? As condições de trabalho afetam mais do que os componentes do veículo: também afetam os consumíveis, cada um à sua maneira. Por exemplo, sob alta carga e altas temperaturas do motor, o óleo do motor queima mais rápido e perde qualidade mais rapidamente. Um motor gasto pode aumentar ainda mais o consumo de óleo.&#10;&#10;Verifique o estado dos consumíveis com mais frequência na janela de inspeção pré-operação: olhe para o veículo e segure R."/>
         <text name="ads_tutorial_warranty_title" text="Garantia"/>
         <text name="ads_tutorial_warranty_message" text="Você sabia? Veículos novos no ADS têm garantia de %s meses no jogo ou %s horas de operação, o que ocorrer primeiro. Durante esse período, as falhas cobertas pela garantia são reparadas sem custo na oficina da concessionária.&#10;&#10;Estresse significativo por falta de óleo ou graxa ou filtros obstruídos pode excluir a falha relacionada da garantia e exigir reparo preventivo ou substituição pelo preço normal da concessionária na devolução do leasing. Defeitos de fabricação têm prioridade. A manutenção correta pelo proprietário é válida. Um reparo completo ou substituição inicia um novo período de avaliação; apenas a manutenção dos consumíveis não apaga o estresse anterior."/>
+        <text name="ads_tutorial_engine_swap_title" text="Troca de motor"/>
+        <text name="ads_tutorial_engine_swap_message" text="Você sabia que o ADS pode trocar o motor de qualquer veículo seu com motor a combustão? Por outro motor do mesmo modelo ou pelo mesmo motor novo.&#10;&#10;Peça a troca na concessionária ou na sua própria oficina. Você também pode comprar o motor no menu de peças e instalá-lo com a chave de impacto. Para isso, precisa da sua própria oficina com ponte rolante e de um scanner de diagnóstico, e o óleo do motor e o líquido de arrefecimento devem ser drenados antes.&#10;&#10;Para mudar de transmissão, troque o motor e a transmissão como uma só unidade."/>
         <text name="ads_tutorial_reliability_and_maintainability_title" text="Confiabilidade e manutenibilidade"/>
         <text name="ads_tutorial_reliability_and_maintainability_message" text="A propósito, no ADS, a marca e a idade do veículo importam. Muitos modelos premium são mais confiáveis: seus componentes desgastam menos e falham com menos frequência. Porém, a manutenção e o reparo costumam custar mais e demorar mais.&#10;&#10;Máquinas mais simples, especialmente modelos antigos, costumam ser mais baratas e rápidas de manter. Veículos com manutenibilidade especialmente alta podem até ser reparados no campo com uma oficina móvel."/>
         <text name="ads_tutorial_hot_weather_title" text="Tempo quente"/>

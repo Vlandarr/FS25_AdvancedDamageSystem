@@ -499,6 +499,10 @@ local function getFluidTooltipParagraphs(row, fluidType, kind, getStatusColor, v
             table.insert(paragraphs, "")
             addSection(suffix == "no_passive" and "passive" or suffix, g_i18n:getText(prefix .. textSuffix))
         end
+        if ADS_EngineSwap ~= nil and ADS_EngineSwap.isEnginePart(vehicle, componentId) then
+            table.insert(paragraphs, "")
+            table.insert(paragraphs, g_i18n:getText("ads_ws_tip_component_engine_swap"))
+        end
         table.insert(paragraphs, "")
         table.insert(paragraphs, g_i18n:getText("ads_ws_tip_component_life_warning"))
         paragraphColors[#paragraphs] = ADS_Utils.COLOR_ORANGE

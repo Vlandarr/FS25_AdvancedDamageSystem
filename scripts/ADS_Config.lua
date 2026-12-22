@@ -5331,13 +5331,13 @@ ADS_Config = {
 --                         THERMAL
 -- ==========================================================
 
-    -- External mains heater. The warm-up rate is net of heat lost while parked.
     ENGINE_SWAP = {
-        -- Off: no swap kits are sold and the shop does not lock engines.
-        ENABLED = true,
-        -- Engine options are chosen only when buying new; the shop shows an
-        -- owned vehicle's engine read-only and the server keeps it.
-        LOCK_OWNED_ENGINE = true,
+        -- How the engine of an owned vehicle changes. OFF: only in the shop,
+        -- as in the base game. ON: in the shop and by ADS engine swaps.
+        -- ADS_ONLY: by engine swaps; the shop shows the engine read-only and
+        -- the server keeps it.
+        MODES = {OFF = 1, ON = 2, ADS_ONLY = 3},
+        MODE = 3,
         -- Kit price: list price of the swapped parts x PARTS_DISCOUNT plus
         -- HP_RATE per hp above the reference engine (ADS_EngineSwap.getKitPrice).
         PARTS_DISCOUNT = 0.9,
@@ -5370,6 +5370,7 @@ ADS_Config = {
         }
     },
 
+    -- External mains heater. The warm-up rate is net of heat lost while parked.
     ENGINE_BLOCK_HEATER = {
         ENABLED = true,
         TARGET_C = 40,
@@ -6576,6 +6577,7 @@ ADS_Config = {
             CONSUMABLE_TIERS = false,
             RELIABILITY_AND_MAINTAINABILITY = false,
             WARRANTY = false,
+            ENGINE_SWAP = false,
             HOT_WEATHER = false,
             WET_WEATHER = false,
             MOTOR_OIL_LEVEL = false,
@@ -6812,6 +6814,17 @@ function ADS_Config.normalizeStorageDischargeFactor(value)
     return math.floor(math.clamp(value, 0, 2) * 2 + 0.5) / 2
 end
 
+--- A known engine swap mode; anything else becomes the default.
+function ADS_Config.normalizeEngineSwapMode(value)
+    value = tonumber(value)
+    for _, mode in pairs(ADS_Config.ENGINE_SWAP.MODES) do
+        if value == mode then
+            return mode
+        end
+    end
+    return ADS_Config.getDefaultSettingValue("ENGINE_SWAP.MODE")
+end
+
 local CONFIG_PERSISTENCE_FIELDS = {
     { xmlKey = "VER", valueType = "float", getValue = function() return ADS_Config.VER end },
     { xmlKey = "MAIN_UPDATE_DELAY", valueType = "float", configPath = "MAIN.UPDATE_DELAY",
@@ -6829,6 +6842,8 @@ local CONFIG_PERSISTENCE_FIELDS = {
         getValue = ADS_Config.getConsumablesWearIntervalHours },
     { xmlKey = "VEHICLE_LIFESPAN", valueType = "float", configPath = "COMPONENTS.VEHICLE_LIFESPAN" },
     { xmlKey = "HEADER_SKIPS_ENABLED", valueType = "bool", configPath = "COMPONENTS.HEADER_SKIPS_ENABLED" },
+    { xmlKey = "ENGINE_SWAP_MODE", valueType = "float", configPath = "ENGINE_SWAP.MODE",
+        normalize = function(value) return ADS_Config.normalizeEngineSwapMode(value) end },
     { xmlKey = "PASSIVE_WEAR_ENABLED", valueType = "bool", configPath = "COMPONENTS.PASSIVE_WEAR_ENABLED" },
     { xmlKey = "SYSTEM_STRESS_GLOBAL_MULTIPLIER", valueType = "float", configPath = "COMPONENTS.SYSTEM_STRESS_GLOBAL_MULTIPLIER" },
     { xmlKey = "ENABLE_WARNING_MESSAGES", valueType = "bool", configPath = "SPECIALIZATION.ENABLE_WARNING_MESSAGES" },

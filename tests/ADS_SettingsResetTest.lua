@@ -98,6 +98,7 @@ for key, value in pairs(defaults) do
     if type(value) == "boolean" then modified[key] = not value else modified[key] = value + 1 end
 end
 modified.exhaustSmokeSize = 2
+modified.engineSwapMode = 1
 modified.mainUpdateDelay = 1000
 modified.inactiveUpdateDelay = 0
 ADS_SettingsSyncEvent.applyConfigValues(modified)
@@ -153,6 +154,7 @@ assertEqual(hudSaves, 1, "permission revocation prevents confirmed reset")
 
 g_currentMission.isMasterUser = true
 modified.exhaustSmokeSize = 2
+modified.engineSwapMode = 1
 ADS_SettingsSyncEvent.applyConfigValues(modified)
 ADS_Config.setTutorialMode(false)
 local tutorialSavesBeforeReset = tutorialSaves
@@ -170,6 +172,7 @@ ADS_Config.setTutorialMode(false)
 local tutorialSavesBeforeStream = tutorialSaves
 lastEvent:writeStream(stream, nil)
 modified.exhaustSmokeSize = 2
+modified.engineSwapMode = 1
 ADS_SettingsSyncEvent.applyConfigValues(modified)
 isServer = true
 isMasterUser = false
