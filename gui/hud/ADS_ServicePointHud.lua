@@ -54,7 +54,8 @@
 -- them. Sector states come from the confirmed data through the workshop window's own view
 -- (ADS_WorkshopDialog.getComponentStatusView). Zones and the filter points work the wrench.
 -- In repair mode the zone of the engine block also has a sector for the whole engine
--- (ADS_EngineSwap.getHandEngine): remove it, or fit one of the engine pallets nearby.
+-- (ADS_EngineSwap.getHandEngine): remove it, alone or with the transmission, or fit one
+-- of the engine pallets nearby.
 -- A just-read point, a fully scanned zone and each revealed component send out one ring.
 -- A zone read at the chosen depth stays closed until its data goes stale, the engine has
 -- been started since (the pre-shift cache rule) or the workshop asks to recheck its system.
@@ -800,6 +801,13 @@ wrench.DISMANTLED_OPTIONS = {
 wrench.ENGINE_OPTIONS = {
     {label = "ads_wrench_remove_engine", icon = WHEEL_ICON_DIRECTORY .. "removeComponent.dds",
         type = "REMOVE_ENGINE"},
+    wrench.REPAIR_BACK
+}
+-- Where engine and transmission also come out as one unit.
+wrench.POWERTRAIN_OPTIONS = {
+    wrench.ENGINE_OPTIONS[1],
+    {label = "ads_wrench_remove_powertrain", icon = WHEEL_ICON_DIRECTORY .. "removeComponent.dds",
+        type = "REMOVE_ENGINE", withTransmission = true},
     wrench.REPAIR_BACK
 }
 wrench.ENGINE_REMOVED_OPTIONS = {
@@ -1650,6 +1658,7 @@ function wrench.addEngineSection(target, report, point, count)
         point.sections[count + 1] = section
     end
     section.installed = engine.isInstalled
+    section.hasPowertrain = engine.powertrainId ~= nil
     if engine.isInstalled then
         section.text, section.color, section.description = engine.name, CREAM, nil
     else
@@ -1898,7 +1907,8 @@ end
 function wrench.getRootOptions(section)
     local removed = section ~= nil and section.installed == false
     if section ~= nil and section.componentId == ADS_SparePartsBox.ENGINE_ID then
-        return removed and wrench.ENGINE_REMOVED_OPTIONS or wrench.ENGINE_OPTIONS
+        return removed and wrench.ENGINE_REMOVED_OPTIONS
+            or section.hasPowertrain and wrench.POWERTRAIN_OPTIONS or wrench.ENGINE_OPTIONS
     end
     return removed and wrench.DISMANTLED_OPTIONS or wrench.REPAIR_OPTIONS
 end
@@ -1944,7 +1954,12 @@ function wrench.addEngineDetails(target, section, options, installState, invento
         if option.installOption then
             local work = wrench.getBoxWork(target, section, option, inventory)
             local engine = ADS_EngineSwap.getKitOption(target, option.targetId)
-            option.text = ADS_EngineSwap.getKitEngineName(target, option.targetId)
+            if ADS_EngineSwap.isPowertrainKit(option.targetId) then
+                option.text = ADS_EngineSwap.getKitUnitName(target, option.targetId)
+                option.workLabel = g_i18n:getText("ads_wrench_install_powertrain")
+            else
+                option.text = ADS_EngineSwap.getKitEngineName(target, option.targetId)
+            end
             if engine ~= nil and engine.hp ~= nil then
                 option.sectorText = string.format(g_i18n:getText("ads_engine_swap_hp"), math.floor(engine.hp + 0.5))
             end
@@ -2053,7 +2068,8 @@ function wrench.updateRepairMenu()
         for i, option in ipairs(wrench.getRootOptions(menu.section)) do
             if option.type ~= nil then
                 local st = ADS_PlayerWorkshop.getHandWorkOption(vehicle, menu.section.componentId,
-                    ADS_Maintenance.PROCEDURE_TYPES[option.type], wrench.report, inventory)
+                    ADS_Maintenance.PROCEDURE_TYPES[option.type], wrench.report, inventory,
+                    option.withTransmission and option or nil)
                 if option.install and st ~= nil and st.candidates ~= nil and #st.candidates > 0 then
                     st.installOptions = wrench.getInstallOptions(vehicle, menu.section, st, inventory)
                     st.singleInstallOption = #st.candidates == 1 and st.installOptions[1] or nil
@@ -5211,7 +5227,8 @@ function wrench.drawRepairMenu(point, menu)
         note = option.reason
         warning = note ~= nil
         if not warning then
-            note = wrench.getWorkText(g_i18n:getText(wrench.getRootOptions(section)[1].label), option)
+            note = wrench.getWorkText(option.workLabel
+                or g_i18n:getText(wrench.getRootOptions(section)[1].label), option)
         end
     elseif option ~= nil and option.buy and #menu.purchaseOptions == 0 then
         note, warning = g_i18n:getText("ads_service_point_unavailable"), true
@@ -5229,7 +5246,7 @@ function wrench.drawRepairMenu(point, menu)
                     cardColor = single.color or section.color
                     cardBadges = single.badges
                     cardHours = single.distanceText
-                    note = wrench.getWorkText(label, single)
+                    note = wrench.getWorkText(single.workLabel or label, single)
                 end
             elseif section.componentId == ADS_SparePartsBox.ENGINE_ID then
                 -- Time and price differ from engine to engine: the list shows them.

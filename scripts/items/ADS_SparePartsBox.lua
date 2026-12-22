@@ -55,6 +55,9 @@
 -- pallet without storage: drawn unscaled (no sourceSize), with a label of a
 -- fixed width on each of its label nodes. It is moved by forks or a crane,
 -- never by hand, and no part storage takes it.
+-- hasTransmission marks a unit of engine and transmission: the same pallet,
+-- heavier (ENGINE_PALLET.massWithTransmission), with its gearbox parts among
+-- the records and a name and kit id of its own.
 -- Resale delegates to the shared parts price/resource curve. The existing
 -- pallet activatable scan offers dealer handover or free local disposal.
 -- No ordering, installation or repair rules belong to this physical item.
@@ -126,7 +129,8 @@ local STATE_FIELDS = {
     {name = "motorConfigSaveId", type = "STRING", default = ""},
     {name = "engineName", type = "STRING", default = ""},
     -- 0: the engine option states no power.
-    {name = "engineHp", type = "FLOAT", default = 0}
+    {name = "engineHp", type = "FLOAT", default = 0},
+    {name = "hasTransmission", type = "BOOL", default = false}
 }
 -- Records of an engine unit's parts, with the same rules as STATE_FIELDS.
 local ENGINE_PART_FIELDS = {
@@ -379,7 +383,7 @@ end
 
 local function getPartNameKey(state)
     if state.isEngine then
-        return "ads_engine_swap_name"
+        return state.hasTransmission and "ads_powertrain_swap_name" or "ads_engine_swap_name"
     end
     return getPartIdNameKey(state.componentId) or "ads_spare_parts_box_name"
 end
@@ -992,7 +996,7 @@ end
 function M:getName(superFunc)
     local state = self[SPEC].state
     if state.isEngine then
-        return ADS_EngineSwap.getUnitName(state.engineName, state.engineHp)
+        return ADS_EngineSwap.getUnitName(state.engineName, state.engineHp, state.hasTransmission)
     end
     return getLocalizedText(getPartNameKey(state))
 end
@@ -1144,7 +1148,7 @@ end
 --- Whether a real box holds a part of the component for this vehicle's
 --- model; tier (OEM, AFTERMARKET, PREMIUM, USED) is checked when given. An
 --- engine unit fits by its engine: componentId is then the kit id of an
---- engine option (ADS_EngineSwap.KIT_ID_PREFIX).
+--- engine option (ADS_EngineSwap.KIT_ID_PREFIX, POWERTRAIN_ID_PREFIX).
 function M.isCompatible(box, vehicle, componentId, tier)
     local state = M.getState(box)
     if state == nil or state.isPreview or (not state.isEngine and state.componentId ~= componentId)
@@ -1367,7 +1371,7 @@ function M.spawnBox(vehicle, componentId, tier, options)
 end
 
 --- Server only: creates the pallet of a whole engine for the vehicle's model.
---- engine: {saveId, name, hp} (ADS_EngineSwap.getEngineIdentity); tier: make
+--- engine: {saveId, name, hp, hasTransmission} (ADS_EngineSwap.getEngineIdentity); tier: make
 --- shown on the label. parts: component ids for a new engine of that tier, or
 --- the part records of a removed one (options.isUsed), which keep their own
 --- tier, condition and faults. Other options as for spawnBox.
@@ -1394,6 +1398,10 @@ function M.spawnEngineBox(vehicle, engine, tier, parts, options)
     state.motorConfigSaveId = tostring(engine.saveId)
     state.engineName = tostring(engine.name)
     state.engineHp = finiteNumber(engine.hp, 0, 0, MAX_ENGINE_HP)
+    state.hasTransmission = engine.hasTransmission == true
+    if state.hasTransmission then
+        state.mass = getConfig().ENGINE_PALLET.massWithTransmission or state.mass
+    end
     state.engineParts = normalizeEngineParts(records)
     if #state.engineParts == 0 then
         return false, "The engine has no parts."

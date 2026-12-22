@@ -261,7 +261,7 @@ function streamReadFloat32() return reader("FLOAT") end
 function streamWriteInt32(_, value) writer("INT", value) end
 function streamReadInt32() return reader("INT") end
 ADS_SparePartsBox.onWriteStream(server, 1)
-equal(#stream, 20, "initial stream carries eighteen state fields and two reservation fields")
+equal(#stream, 21, "initial stream carries nineteen state fields and two reservation fields")
 local client = box(nil, nil, true, {0.8,0.6,0.5})
 client.isAddedToPhysics = true
 ADS_SparePartsBox.onReadStream(client, 1)
@@ -1088,7 +1088,9 @@ end
 -- Engine unit: a pallet body with one record per included part.
 do
     g_server, server.configFileName = {}, "C:/mods/FS25_Fendt/fendt942.xml"
-    ADS_EngineSwap = {getUnitName = function(name, hp) return string.format("Engine: %s, %d hp", name, hp) end}
+    ADS_EngineSwap = {getUnitName = function(name, hp, hasTransmission)
+        return string.format("%s: %s, %d hp", hasTransmission and "Powertrain" or "Engine", name, hp)
+    end}
     function streamWriteUInt8(_, value) writer("UINT8", value) end
     function streamReadUInt8() return reader("UINT8") end
     function getRotation() return 0, 0, 0 end
@@ -1167,6 +1169,35 @@ do
         end
     end
     verifyParts(palletUnit(nil, {xmlFile = xml(values), key = "vehicles.vehicle(0)"})[SPEC].state, false, "save/load")
+
+    equal(values[SAVE_KEY .. "#hasTransmission"], false, "saved as an engine alone")
+
+    -- Engine and transmission as one unit: heavier, named for both, and kept
+    -- through save and network. A pallet saved before is an engine alone.
+    equal(ADS_SparePartsBox.spawnEngineBox(server, {saveId = "d1", name = "T155 Direct", hp = 155, hasTransmission = true},
+        "OEM", {removed[1], {componentId = "cvtVariator", tier = "OEM", resource = 0.5, stress = 0, breakdowns = ""}},
+        {isUsed = true}), true, "removed powertrain requested")
+    local powertrain = palletUnit(loading.custom.adsSparePartsBox)
+    near(masses[powertrain.components[1].node], ADS_Config.SPARE_PARTS_BOX.ENGINE_PALLET.massWithTransmission / 1000,
+        "a powertrain is heavier")
+    equal(ADS_SparePartsBox.getName(powertrain), "Powertrain: T155 Direct, 155 hp", "and named as one")
+    equal(#powertrain[SPEC].state.engineParts, 2, "with its gearbox part")
+    local powertrainValues = {}
+    ADS_SparePartsBox.saveToXMLFile(powertrain, xml(powertrainValues), SAVE_KEY)
+    local function reload(savedValues)
+        return palletUnit(nil, {xmlFile = xml(savedValues), key = "vehicles.vehicle(0)"})[SPEC].state
+    end
+    equal(reload(powertrainValues).hasTransmission, true, "a saved powertrain stays one")
+    for path in pairs(powertrainValues) do
+        if path:find("#hasTransmission", 1, true) then powertrainValues[path] = nil end
+    end
+    equal(reload(powertrainValues).hasTransmission, false, "an older pallet holds an engine")
+    local client = palletUnit(nil, nil, true)
+    stream, cursor = {}, 0
+    ADS_SparePartsBox.onWriteStream(powertrain, 1)
+    ADS_SparePartsBox.onReadStream(client, 1)
+    equal(cursor, #stream, "powertrain stream consumed completely")
+    equal(client[SPEC].state.hasTransmission, true, "clients know it is one")
 
     palletParts = {createTransformGroup("fittedLid"), createTransformGroup("woodenBlockPallet")}
     local remote = palletUnit(nil, nil, true)

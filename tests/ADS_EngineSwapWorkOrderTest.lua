@@ -1,7 +1,8 @@
 -- Engine swap work order: quote, refusals, exchange of the engine parts, the
 -- engine unit from storage, the old engine, warranty and the pending reload,
--- and the same work by hand (remove and fit an engine, the wrench wheel), on
--- the real maintenance, component, workshop and parts box modules.
+-- and the same work by hand (remove and fit an engine, the wrench wheel), then
+-- all of it for engine and transmission as one unit, on the real maintenance,
+-- component, workshop and parts box modules.
 -- Run with: python tests/run_tests.py ADS_EngineSwapWorkOrderTest.lua
 
 local function equal(actual, expected, message)
@@ -63,7 +64,8 @@ ToolType = {UNDEFINED = 0}
 local logged = {}
 Logging = {warning = noop, info = function(text) logged[#logged + 1] = text end, error = function(text) logged[#logged + 1] = text end}
 g_i18n = {getText = function(_, key)
-    return ({ads_engine_swap_kit = "Engine swap: %s", ads_engine_swap_hp = "%d hp"})[key] or key
+    return ({ads_engine_swap_kit = "Engine swap: %s", ads_engine_swap_hp = "%d hp",
+        ads_powertrain_swap_unit = "Powertrain: %s"})[key] or key
 end}
 g_time = 0
 g_server = {}
@@ -119,7 +121,12 @@ ADS_VehicleProfile = {
         return key == "battery" and horsepower >= 150 and "M" or nil
     end,
     getBrandReliability = function() return 1, 1 end,
-    getHasTurbochargerAtPower = function(_, horsepower) return horsepower ~= nil and horsepower >= 110 end
+    getHasTurbochargerAtPower = function(_, horsepower) return horsepower ~= nil and horsepower >= 110 end,
+    -- The Farmall names no transmission, so it has no powertrain to swap.
+    getTransmissionType = function(vehicle) return vehicle.transmissionType or "unknown" end,
+    getTransmissionTypeWithMotor = function(_, _, name)
+        return ({Active = "powershift", Direct = "variable"})[name] or "unknown"
+    end
 }
 ADS_Hydraulic = {
     PUMP_COMPONENT_ID = "mainHydraulicPump",
@@ -149,6 +156,7 @@ local ENGINE_IDS = {"cylinderPistonCranktrain", "cylinderHeadValveTrain", "engin
 local function applicableIds(vehicle)
     local ids = {"radiator", "alternator", "mainHydraulicPump", unpack(ENGINE_IDS)}
     if vehicle.hasTurbo then ids[#ids + 1] = "turbocharger" end
+    for _, id in ipairs(vehicle.gearboxIds or {}) do ids[#ids + 1] = id end
     return ids
 end
 C.getApplicableComponents = function(vehicle)
@@ -377,8 +385,9 @@ print("ADS_EngineSwapWorkOrder: dealer order passed")
 
 local changes, started, reason, finish = {}, true, nil, nil
 local changeEngine = E.changeEngine
-E.changeEngine = function(changed, index, callback)
-    changes[#changes + 1] = {vehicle = changed, index = index, pending = changed.spec_AdvancedDamageSystem.pendingEngine}
+E.changeEngine = function(changed, index, callback, withTransmission)
+    changes[#changes + 1] = {vehicle = changed, index = index, pending = changed.spec_AdvancedDamageSystem.pendingEngine,
+        withTransmission = withTransmission}
     finish = callback
     return started, reason
 end
@@ -394,6 +403,7 @@ E.updatePendingChanges(2000)
 equal(#changes, 2, "a blocked reload is tried again")
 equal(changes[1].index, 3, "with the ordered engine")
 equal(changes[1].pending, nil, "the saved vehicle no longer waits for it")
+equal(changes[1].withTransmission, true, "whatever its transmission: the swap has checked that")
 equal(spec.pendingEngine, "3", "the old one still does")
 started, reason = true, nil
 for failure = 1, 3 do
@@ -862,3 +872,206 @@ equal(first.isDeleted, true, "which is used up")
 equal(second.isDeleted, nil, "the other is not")
 equal(machine.spec_AdvancedDamageSystem.pendingEngine, "3", "and the vehicle gets that engine")
 print("ADS_EngineSwapWorkOrder: wrench wheel passed")
+
+-- ==========================================================
+--                   ENGINE AND TRANSMISSION
+-- ==========================================================
+
+local ACTIVE_IDS = {"powershiftClutchPack", "powershiftGearSet", "transmissionHydraulicControl"}
+local valtraItem = {xmlFilename = "valtra.xml", name = "T", defaultConfigurationIds = {motor = 1}, price = 100000,
+    configurations = {motor = {
+        {saveId = "a1", name = "T105 Active", power = 105, price = 0},
+        {saveId = "a2", name = "T145 Active", power = 145, price = 9000},
+        {saveId = "d1", name = "T105 Direct", power = 105, price = 11000},
+        {saveId = "d2", name = "T145 Direct", power = 145, price = 20000}
+    }}, specs = {transmission = {"Active", "Active", "Direct", "Direct"}}}
+g_storeManager.getItemByXMLFilename = function(_, filename)
+    return filename == "farmall.xml" and storeItem or filename == "valtra.xml" and valtraItem or nil
+end
+farm.getBalance = function() return 10000000 end
+local function newValtra(workshopType, overrides)
+    local valtra = newVehicle(1)
+    for key, value in pairs(overrides or {}) do valtra[key] = value end
+    valtra.configFileName, valtra.transmissionType, valtra.gearboxIds = "valtra.xml", "powershift", ACTIVE_IDS
+    valtra.fluids.transmissionHydraulicOil = valtra.fluids.transmissionHydraulicOil or 0.6
+    valtra.size = byHand.size
+    local valtraSpec = valtra.spec_AdvancedDamageSystem
+    valtraSpec.workshopType = workshopType or TYPES.DEALER
+    for _, id in ipairs(ACTIVE_IDS) do
+        valtraSpec.components[id] = {installed = true, resource = 0.4, stress = 0.2, partType = PART_TYPES.OEM}
+    end
+    return valtra, valtraSpec
+end
+local function powertrain(type, saveId, box)
+    return {type = type, targetId = "powertrainSwap:" .. saveId, partType = PART_TYPES.OEM,
+        partBox = box, partBoxId = box ~= nil and box.uniqueId or nil}
+end
+P.returnsRemovedParts = function() return false end
+
+-- Quote and conflicts.
+local dealerValtra, valtraSpec = newValtra()
+local direct, cheapest = E.getKitOption(dealerValtra, "powertrainSwap:d2")
+local directIds = E.getSwapPartIds(dealerValtra, direct, true)
+offer = quote(dealerValtra, powertrain(types.SWAP_ENGINE, "d2"))
+equal(offer.allowed, true, "the dealer swaps engine and transmission: " .. tostring(offer.reason))
+near(offer.partPrice, E.getKitPrice(ADS_PartsShop.getModelTarget(dealerValtra), directIds, direct, cheapest, "OEM"),
+    "at the kit price")
+labor = 0
+for _, id in ipairs(directIds) do
+    labor = labor + quote(dealerValtra, {type = types.REPLACE_COMPONENT, targetId = id, partType = PART_TYPES.OEM}).laborPrice
+end
+near(offer.laborPrice, labor, "with the labor of the gearbox parts")
+local whole, alone = powertrain(types.SWAP_ENGINE, "d2"), {type = types.SWAP_ENGINE, targetId = "engineSwap:a2"}
+equal(quote(dealerValtra, {type = types.SWAP_ENGINE, targetId = "engineSwap:d2", partType = PART_TYPES.OEM}).reason,
+    "engineSwapUnavailable", "an engine swap keeps the transmission")
+for _, id in ipairs({"powershiftClutchPack", "transmissionHydraulicControl", "injectorSet"}) do
+    local repair = {type = types.REPAIR_COMPONENT, targetId = id}
+    equal(M.isComponentWorkConflict(dealerValtra, whole, repair), true, id .. " goes with the powertrain")
+    equal(M.isComponentWorkConflict(dealerValtra, alone, repair), id == "injectorSet", id .. " and the engine alone")
+end
+equal(M.isComponentWorkConflict(dealerValtra, whole, alone), true, "one of both per order")
+local oilTopUp = {type = types.TOP_UP_FLUID, targetId = "transmissionHydraulicOil"}
+equal(M.isEngineSwapTopUp(oilTopUp, whole), true, "the transmission oil is drained")
+equal(M.isEngineSwapTopUp(alone, oilTopUp), false, "but not for an engine alone")
+
+-- The dealer's order: other gearbox parts, every fluid out.
+valtraSpec.activeBreakdowns = {
+    POWERSHIFT_GEAR_SET_FAILURE = {componentId = "powershiftGearSet", stage = 1},
+    PUMP_FAILURE = {componentId = "mainHydraulicPump", stage = 1}
+}
+disposed = {}
+runOrder(dealerValtra, TYPES.DEALER, {whole})
+equal(valtraSpec.components.cvtVariator.resource, 1, "the vehicle has a variator")
+equal(valtraSpec.components.transmissionHydraulicControl.resource, 1, "new controls")
+equal(valtraSpec.components.powershiftClutchPack, nil, "and no powershift clutches")
+equal(valtraSpec.components.powershiftGearSet, nil, "nor gears")
+equal(valtraSpec.components.turbocharger.resource, 1, "the larger engine has a turbocharger")
+equal(valtraSpec.components.mainHydraulicPump.resource, 0.4, "the hydraulic pump stays")
+equal(valtraSpec.activeBreakdowns.POWERSHIFT_GEAR_SET_FAILURE, nil, "gearbox faults leave with it")
+equal(valtraSpec.activeBreakdowns.PUMP_FAILURE ~= nil, true, "others stay")
+for _, key in ipairs({"motorOil", "coolant", "transmissionHydraulicOil"}) do
+    equal(dealerValtra.fluids[key], 0, key .. " is drained")
+end
+equal(valtraSpec.pendingEngine, "d2", "the option waits for the reload")
+equal(valtraSpec.maintenanceLog[#valtraSpec.maintenanceLog].targetId, "powertrainSwap:d2", "the log names the powertrain")
+equal(ADS_Warranty.getActiveCoverage(dealerValtra, "cvtVariator") ~= nil, true, "the variator is under warranty")
+
+-- Saved before the reload: the parts of the new transmission survive.
+values = {}
+E.saveState(dealerValtra, xmlFile, "ads")
+C.saveState(dealerValtra, xmlFile, "ads")
+local function loadComponents()
+    local again, againSpec = newValtra()
+    againSpec.components = {}
+    E.loadState(again, xmlFile, "ads")
+    C.loadState(again, xmlFile, "ads")
+    C.finalizeLoadedState(again)
+    againSpec.pendingEngine = nil
+    return againSpec.components
+end
+local kept = loadComponents()
+equal(kept.cvtVariator ~= nil and kept.cvtVariator.resource, 1, "the new variator is loaded")
+equal(kept.powershiftClutchPack, nil, "the old clutches are not made up again")
+values["ads#pendingEngine"] = nil
+kept = loadComponents()
+equal(kept.cvtVariator, nil, "without a pending swap the fitted option decides")
+equal(kept.powershiftClutchPack ~= nil, true, "which parts there are")
+print("ADS_EngineSwapWorkOrder: powertrain order passed")
+
+-- By hand: the transmission oil has to go too, and only for both.
+local field, fieldSpec = newValtra(TYPES.PLAYER, {fluids = {motorOil = 0, coolant = 0}})
+local function fieldRefused(descriptor, reason, message, workshopType)
+    local result = quote(field, descriptor, workshopType or TYPES.PLAYER)
+    equal(result.allowed, false, message)
+    equal(result.reason, reason, message)
+end
+local hand = E.getHandEngine(field)
+equal(hand.kitId .. "," .. hand.powertrainId, "engineSwap:a1,powertrainSwap:a1", "both can be taken out")
+equal(E.getHandEngine(newVehicle(2)).powertrainId, nil, "where the transmission is known")
+fieldRefused(powertrain(types.REMOVE_ENGINE, "a1"), "powertrainFluidsNotDrained", "the transmission oil is still in")
+equal(quote(field, {type = types.REMOVE_ENGINE, targetId = "engineSwap:a1"}, TYPES.PLAYER).allowed, true,
+    "which does not matter for the engine alone")
+field.fluids.transmissionHydraulicOil = 0
+fieldRefused(powertrain(types.REMOVE_ENGINE, "d1"), "engineSwapUnavailable", "another powertrain is not in there")
+
+-- The wheel: one sector, two ways to remove.
+block = {sections = {}, components = {{id = "cylinderPistonCranktrain"}}}
+equal(wheel.addEngineSection(field, {}, block, 1), 2, "one sector for both")
+sector = block.sections[2]
+root = wheel.getRootOptions(sector)
+equal(#root, 3, "two ways to remove, and back")
+equal(root[1].label .. "," .. root[2].label, "ads_wrench_remove_engine,ads_wrench_remove_powertrain", "the engine, or both")
+g_currentMission.vehicleSystem.vehicles = {field}
+work = P.getHandWorkOption(field, sector.componentId, types.REMOVE_ENGINE, {}, nil, root[1].withTransmission and root[1] or nil)
+equal(work.descriptor.targetId, "engineSwap:a1", "the first takes the engine")
+local engineHours = work.hours
+work = P.getHandWorkOption(field, sector.componentId, types.REMOVE_ENGINE, {}, nil, root[2])
+equal(work.allowed, true, "the second both: " .. tostring(work.reason))
+equal(work.descriptor.targetId, "powertrainSwap:a1", "as one unit")
+equal(work.hours > engineHours, true, "which takes longer")
+
+spawned = {}
+fieldSpec.components.powershiftGearSet.resource = 0.9
+runOrder(field, TYPES.PLAYER, {work.descriptor})
+equal(#spawned, 1, "one pallet stands beside the vehicle")
+equal(spawned[1].engine.hasTransmission, true, "with both")
+equal(#spawned[1].parts, #ENGINE_IDS + #ACTIVE_IDS, "and all their parts")
+for _, id in ipairs(ACTIVE_IDS) do
+    equal(C.isComponentInstalled(field, id), false, id .. " is off the vehicle")
+end
+equal(C.isComponentInstalled(field, "mainHydraulicPump"), true, "the hydraulic pump is not")
+
+-- An engine pallet or a powertrain fits now, each as what it is.
+local function powertrainBox(id, saveId, hp, partIds)
+    local box = unitBox(id, saveId, hp, {partIds = partIds})
+    box[SPEC].state.vehicleModel, box[SPEC].state.hasTransmission = "valtra.xml", true
+    return box
+end
+local removedBox = powertrainBox("removed", "a1", 105, ENGINE_IDS)
+removedBox[SPEC].state.engineParts = spawned[1].parts
+local directBox = powertrainBox("direct", "d2", 145, directIds)
+local engineBox = unitBox("engine", "d2", 145, {})
+engineBox[SPEC].state.vehicleModel = "valtra.xml"
+g_currentMission.vehicleSystem.vehicles = {field, removedBox, directBox, engineBox}
+wheel.addEngineSection(field, {}, block, 1)
+state = P.getHandWorkOption(field, sector.componentId, types.INSTALL_ENGINE, {})
+byTarget = {}
+for _, installOption in ipairs(wheel.getInstallOptions(field, sector, state, nil)) do
+    if installOption.installOption then byTarget[installOption.targetId] = installOption end
+end
+equal(byTarget["powertrainSwap:d2"].text, "Powertrain: T145 Direct, 145 hp", "a powertrain by its full name")
+equal(byTarget["powertrainSwap:d2"].workLabel, "ads_wrench_install_powertrain", "and its own job")
+equal(byTarget["powertrainSwap:d2"].reason, nil, "it fits")
+equal(byTarget["engineSwap:a2"].text, "T145 Active, 145 hp", "an engine of the same power joins the fitted transmission")
+equal(byTarget["engineSwap:a2"].reason, nil, "although its gearbox is out")
+equal(byTarget["powertrainSwap:a1"] ~= nil, true, "the old one can go back")
+
+-- Back in as it came out, without a reload.
+runOrder(field, TYPES.PLAYER, {powertrain(types.INSTALL_ENGINE, "a1", removedBox)})
+near(fieldSpec.components.powershiftGearSet.resource, 0.9, "with its own wear")
+equal(#E.getInstalledPartIds(field, true), #ENGINE_IDS + #ACTIVE_IDS, "every part is back")
+equal(fieldSpec.pendingEngine, nil, "and the option is the same")
+
+-- Engine out, gearbox in: a powertrain waits until its parts are out as well.
+runOrder(field, TYPES.PLAYER, {{type = types.REMOVE_ENGINE, targetId = "engineSwap:a1"}})
+equal(C.isComponentInstalled(field, "powershiftGearSet"), true, "the engine alone leaves the gearbox")
+fieldRefused(powertrain(types.INSTALL_ENGINE, "d2", directBox), "transmissionStillInstalled", "no room for a powertrain")
+fieldRefused(powertrain(types.SWAP_ENGINE, "d2"), "transmissionStillInstalled", "not in a workshop either", TYPES.DEALER)
+equal(quote(field, {type = types.INSTALL_ENGINE, targetId = "engineSwap:a2", partType = PART_TYPES.OEM,
+    partBox = engineBox, partBoxId = "engine"}, TYPES.PLAYER).allowed, true, "but an engine fits")
+for _, id in ipairs(ACTIVE_IDS) do C.dismantleComponent(field, id) end
+runOrder(field, TYPES.PLAYER, {powertrain(types.INSTALL_ENGINE, "d2", directBox)})
+equal(directBox.isDeleted, true, "the pallet is used up")
+equal(engineBox.isDeleted, nil, "the engine stays")
+equal(fieldSpec.components.cvtVariator.resource, 1, "the vehicle is stepless")
+equal(fieldSpec.components.powershiftGearSet, nil, "and has no powershift")
+equal(fieldSpec.pendingEngine, "d2", "after the reload")
+
+-- Gearbox out, engine in.
+local bare = newValtra(TYPES.PLAYER, {fluids = {motorOil = 0, coolant = 0, transmissionHydraulicOil = 0}})
+for _, id in ipairs(ACTIVE_IDS) do C.dismantleComponent(bare, id) end
+equal(quote(bare, powertrain(types.REMOVE_ENGINE, "a1"), TYPES.PLAYER).reason, "transmissionAlreadyRemoved",
+    "there is no transmission to take out")
+equal(quote(bare, {type = types.REMOVE_ENGINE, targetId = "engineSwap:a1"}, TYPES.PLAYER).allowed, true, "the engine is")
+equal(quote(bare, powertrain(types.SWAP_ENGINE, "d1"), TYPES.DEALER).allowed, true, "a workshop fits both")
+print("ADS_EngineSwapWorkOrder: powertrain by hand passed")

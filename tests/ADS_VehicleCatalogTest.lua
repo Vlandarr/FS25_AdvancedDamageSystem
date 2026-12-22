@@ -605,6 +605,42 @@ equal(M.getConsumableGrade(declared, "airFilter"), "S", "catalog overrides XML g
 equal(profile(declared).featureSources["engine.turbocharger"], "catalog:vehicle", "false source")
 local specific = makeVehicle({configurations = {motor = 2, design = 3}})
 equal(M.getTransmissionType(specific), "variable", "most specific variant")
+
+-- The type another engine option of the same file would bring.
+equal(M.getTransmissionTypeWithMotor(specific, 2), "variable", "the fitted option as it is")
+equal(M.getTransmissionTypeWithMotor(specific, 1, "Automatic"), "powershift", "the catalog comes before the name")
+equal(M.getTransmissionTypeWithMotor(declared, 2, "Manual"), "automatic", "with the variant of that option")
+equal(M.getTransmissionType(declared), "powershift", "the vehicle keeps its own type")
+do
+    local declaredCatalog = ADS_VehicleCatalog.vehicles
+    ADS_VehicleCatalog.vehicles = {}
+    local transmissionKey = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission"
+    local values = {}
+    for index, attributes in pairs({
+        [0] = {["#minForwardGearRatio"] = 20, ["#maxForwardGearRatio"] = 300},
+        [1] = {[".forwardGear(0)#maxSpeed"] = 10},
+        [2] = {["#gearChangeTime"] = 0, [".forwardGear(0)#maxSpeed"] = 10},
+        [3] = {["#gearChangeTime"] = 0.5, [".groups#type"] = "powershift"}
+    }) do
+        for attribute, value in pairs(attributes) do values[string.format(transmissionKey, index) .. attribute] = value end
+    end
+    local options = makeVehicle({configurations = {motor = 9}, xmlFile = {
+        hasProperty = function(_, path)
+            for valuePath in pairs(values) do if valuePath:sub(1, #path) == path then return true end end
+            return false
+        end,
+        getValue = function(_, path) return values[path] end
+    }})
+    local function typeOf(index, name) return M.getTransmissionTypeWithMotor(options, index, name) end
+    equal(typeOf(4, "Automatic"), "automatic", "the name of the option comes before its gears")
+    equal(typeOf(1), "variable", "gear ratios are stepless")
+    equal(typeOf(2), "manual", "gears are manual")
+    equal(typeOf(3), "manual_powershift", "shifting without a pause is powershift")
+    equal(typeOf(5), "variable", "an option without a transmission has the one of the first")
+    M.refreshCatalog(options)
+    equal(typeOf(4), "manual_powershift", "a refresh reads it again")
+    ADS_VehicleCatalog.vehicles = declaredCatalog
+end
 equal(M.getConsumableGrade(specific, "battery"), "L", "inherit less specific field")
 equal(caps(specific).hasTurbocharger, false, "inherit general field")
 local servicePointPath = "servicePoints.motorOilDrain"

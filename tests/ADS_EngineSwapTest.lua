@@ -222,6 +222,13 @@ equal(fendtOptions[2].isSwapTarget, false, "another top speed is no swap target"
 equal(fendtOptions[3].isSwapTarget, true, "same actual top speed is a swap target")
 equal(select(2, M.canChangeEngine(fendt, 2)), "otherTopSpeed", "top speed change refused")
 equal(M.canChangeEngine(fendt, 3), true, "label-only speed difference allowed")
+equal(M.canChangeEngine(fendt, 2, true), true, "a powertrain brings its top speed")
+local fendtOptions = M.getEngineOptions(fendt)
+equal(fendtOptions[1].isSpeedVariant and fendtOptions[2].isSpeedVariant, true, "options that differ by top speed")
+equal(M.getEngineIdentity(fendtOptions[1], true).name, "Farmall 90 C 43 km/h", "a powertrain names its speed")
+equal(M.getEngineIdentity(fendtOptions[2], true).name, "Farmall 100 C 53 km/h", "and the other one")
+equal(M.getEngineIdentity(fendtOptions[2]).name, "Farmall 100 C", "an engine alone does not")
+equal(options[1].isSpeedVariant, false, "one speed for all options")
 
 -- Engine options that bundle the transmission ---------------------------------
 local farmallConfigurations = storeItem.configurations
@@ -244,6 +251,7 @@ equal(valtraOptions[3].isSwapTarget, false, "other transmission at more hp is no
 equal(valtraOptions[2].isReference, true, "cheapest option of the fitted transmission is the reference")
 equal(valtraOptions[1].isReference, false, "cheaper option of another transmission is no reference")
 equal(select(2, M.canChangeEngine(valtra, 3)), "otherTransmission", "transmission change refused")
+equal(M.canChangeEngine(valtra, 3, true), true, "but not of a powertrain")
 equal(M.canChangeEngine(valtra, 2), true, "same transmission allowed")
 equal(M.canChangeEngine(valtra, 4), true, "same-engine swap allowed")
 storeItem.configurations = farmallConfigurations

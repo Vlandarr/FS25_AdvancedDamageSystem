@@ -903,6 +903,7 @@ function M.refreshCatalog(vehicle)
     profile.featureValues, profile.featureSources = {}, {}
     profile.warnings, profile.warningSet = {}, {}
     profile.transmissionType, profile.transmissionName, profile.thermostatType = nil, nil, nil
+    profile.motorTransmissionTypes = nil
     profile.coolingFanDrive = nil
     profile.greaseMassTons = nil
     profile.isTransmissionNameResolved, profile.electronicEngineControl = false, nil
@@ -1422,6 +1423,8 @@ end
 --                       TRANSMISSION
 -- ==========================================================
 
+local MOTOR_TRANSMISSION_KEY = "vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission"
+
 function M.getTransmissionNameFromXML(vehicle)
     if vehicle == nil then
         return nil
@@ -1444,7 +1447,7 @@ function M.getTransmissionNameFromXML(vehicle)
     end
 
     if name == nil and vehicle.xmlFile ~= nil and vehicle.xmlFile.getValue ~= nil and vehicle.xmlFile.hasProperty ~= nil then
-        local key = string.format("vehicle.motorized.motorConfigurations.motorConfiguration(%d).transmission#name", motorConfigIndex - 1)
+        local key = string.format(MOTOR_TRANSMISSION_KEY, motorConfigIndex - 1) .. "#name"
         if vehicle.xmlFile:hasProperty(key) then
             name = vehicle.xmlFile:getValue(key)
         end
@@ -1460,6 +1463,43 @@ function M.getTransmissionNameFromXML(vehicle)
     end
 
     return name
+end
+
+-- Transmission type a transmission name states, or nil.
+local function getTransmissionTypeByName(transmissionName)
+    if transmissionName == nil then
+        return nil
+    end
+    local transmissionTypes = AdvancedDamageSystem.TRANSMISSION_TYPES
+    local name = string.lower(tostring(transmissionName))
+    local function has(text)
+        return string.find(name, text, 1, true) ~= nil
+    end
+    local isManual = has("manual")
+    if has("powershift") or has("power shift") then
+        return isManual and transmissionTypes.MANUAL_POWERSHIFT or transmissionTypes.POWERSHIFT
+    elseif has("variable") or has("cvt") then
+        return transmissionTypes.VARIABLE
+    elseif has("auto") then
+        return transmissionTypes.AUTOMATIC
+    elseif isManual then
+        return transmissionTypes.MANUAL
+    end
+    return nil
+end
+
+-- Transmission type and source by how the game builds the gearbox: gears =
+-- {isPowershift, hasGears, isVariable}.
+local function getTransmissionTypeByGears(gears)
+    local transmissionTypes = AdvancedDamageSystem.TRANSMISSION_TYPES
+    if gears.isPowershift then
+        return gears.hasGears and transmissionTypes.MANUAL_POWERSHIFT or transmissionTypes.POWERSHIFT, "game:gearType"
+    elseif gears.isVariable then
+        return transmissionTypes.VARIABLE, "game:gearRatio"
+    elseif gears.hasGears then
+        return transmissionTypes.MANUAL, "game:gears"
+    end
+    return transmissionTypes.UNKNOWN, "default"
 end
 
 function M.getTransmissionType(vehicle)
@@ -1482,45 +1522,76 @@ function M.getTransmissionType(vehicle)
         return cacheTransmissionType(vehicle, declared, declaredSource)
     end
 
-    local transmissionName = M.getTransmissionNameFromXML(vehicle)
-    if transmissionName ~= nil then
-        local normalizedName = string.lower(tostring(transmissionName))
-        if string.find(normalizedName, "manual", 1, true) ~= nil
-            and (string.find(normalizedName, "powershift", 1, true) ~= nil
-            or string.find(normalizedName, "power shift", 1, true) ~= nil) then
-            return cacheTransmissionType(vehicle, transmissionTypes.MANUAL_POWERSHIFT, "heuristic:transmissionName")
-        elseif string.find(normalizedName, "powershift", 1, true) ~= nil
-            or string.find(normalizedName, "power shift", 1, true) ~= nil then
-            return cacheTransmissionType(vehicle, transmissionTypes.POWERSHIFT, "heuristic:transmissionName")
-        elseif string.find(normalizedName, "variable", 1, true) ~= nil
-            or string.find(normalizedName, "cvt", 1, true) ~= nil then
-            return cacheTransmissionType(vehicle, transmissionTypes.VARIABLE, "heuristic:transmissionName")
-        elseif string.find(normalizedName, "automatic", 1, true) ~= nil
-            or string.find(normalizedName, "auto", 1, true) ~= nil then
-            return cacheTransmissionType(vehicle, transmissionTypes.AUTOMATIC, "heuristic:transmissionName")
-        elseif string.find(normalizedName, "manual", 1, true) ~= nil then
-            return cacheTransmissionType(vehicle, transmissionTypes.MANUAL, "heuristic:transmissionName")
-        end
+    local namedType = getTransmissionTypeByName(M.getTransmissionNameFromXML(vehicle))
+    if namedType ~= nil then
+        return cacheTransmissionType(vehicle, namedType, "heuristic:transmissionName")
     end
+    return cacheTransmissionType(vehicle, getTransmissionTypeByGears({
+        isPowershift = motor.gearType == VehicleMotor.TRANSMISSION_TYPE.POWERSHIFT
+            or motor.groupType == VehicleMotor.TRANSMISSION_TYPE.POWERSHIFT,
+        hasGears = motor.forwardGears ~= nil or motor.backwardGears ~= nil,
+        isVariable = AdvancedDamageSystem.hasCVTTransmission(vehicle)
+    }))
+end
 
-    if motor.gearType == VehicleMotor.TRANSMISSION_TYPE.POWERSHIFT
-        or motor.groupType == VehicleMotor.TRANSMISSION_TYPE.POWERSHIFT then
-        if motor.forwardGears ~= nil or motor.backwardGears ~= nil then
-            return cacheTransmissionType(vehicle, transmissionTypes.MANUAL_POWERSHIFT, "game:gearType")
-        end
-
-        return cacheTransmissionType(vehicle, transmissionTypes.POWERSHIFT, "game:gearType")
+-- What getTransmissionTypeByGears needs, for a motor configuration that is not
+-- fitted: from the vehicle XML, as Motorized:loadMotor builds the motor. A
+-- configuration without a transmission uses the one of the first.
+local function readTransmissionGears(xmlFile, motorIndex)
+    if xmlFile == nil or xmlFile.getValue == nil or xmlFile.hasProperty == nil then
+        return nil
     end
-
-    if AdvancedDamageSystem.hasCVTTransmission(vehicle) then
-        return cacheTransmissionType(vehicle, transmissionTypes.VARIABLE, "game:gearRatio")
+    local key = string.format(MOTOR_TRANSMISSION_KEY, motorIndex - 1)
+    if not xmlFile:hasProperty(key) then
+        key = string.format(MOTOR_TRANSMISSION_KEY, 0)
     end
-
-    if motor.forwardGears ~= nil or motor.backwardGears ~= nil then
-        return cacheTransmissionType(vehicle, transmissionTypes.MANUAL, "game:gears")
+    local function hasRatios(direction)
+        return xmlFile:getValue(string.format("%s#min%sGearRatio", key, direction)) ~= nil
+            and xmlFile:getValue(string.format("%s#max%sGearRatio", key, direction)) ~= nil
     end
+    local isVariable = hasRatios("Forward")
+    local gearChangeTime = xmlFile:getValue(key .. "#gearChangeTime")
+    return {
+        isPowershift = tonumber(gearChangeTime) == 0
+            or string.upper(tostring(xmlFile:getValue(key .. ".groups#type") or "")) == "POWERSHIFT",
+        hasGears = not isVariable or (not hasRatios("Backward") and xmlFile:hasProperty(key .. ".backwardGear(0)")),
+        isVariable = isVariable
+    }
+end
 
-    return cacheTransmissionType(vehicle, transmissionTypes.UNKNOWN, "default")
+-- Catalog and player value of a path as if the motor configuration was fitted:
+-- catalog variants can depend on it.
+local function getCatalogValueWithMotor(vehicle, path, motorIndex)
+    local configurations = {}
+    for name, index in pairs(vehicle.configurations or {}) do
+        configurations[name] = index
+    end
+    configurations.motor = motorIndex
+    local profile = getProfile(vehicle)
+    local resolved = {catalogKey = M.getCatalogKey(vehicle), playerLayerSuppressed = profile.playerLayerSuppressed}
+    resolveCatalogInto(setmetatable({configurations = configurations}, {__index = vehicle}), resolved)
+    return resolved.catalogValues[path]
+end
+
+--- Transmission type the vehicle would have with another motor configuration
+--- of its file, by the rules of getTransmissionType. transmissionName: the
+--- name that configuration states, or nil.
+function M.getTransmissionTypeWithMotor(vehicle, motorIndex, transmissionName)
+    local profile = getProfile(vehicle)
+    if profile == nil or (vehicle.configurations ~= nil and vehicle.configurations.motor == motorIndex) then
+        return M.getTransmissionType(vehicle)
+    end
+    profile.motorTransmissionTypes = profile.motorTransmissionTypes or {}
+    local transmissionType = profile.motorTransmissionTypes[motorIndex]
+    if transmissionType == nil then
+        local gears = readTransmissionGears(vehicle.xmlFile, motorIndex)
+        transmissionType = getCatalogValueWithMotor(vehicle, "transmission.type", motorIndex)
+            or getTransmissionTypeByName(transmissionName)
+            or (gears ~= nil and getTransmissionTypeByGears(gears))
+            or AdvancedDamageSystem.TRANSMISSION_TYPES.UNKNOWN
+        profile.motorTransmissionTypes[motorIndex] = transmissionType
+    end
+    return transmissionType
 end
 
 function M.getThermostatType(vehicle)
@@ -2880,6 +2951,7 @@ function M.refresh(vehicle, resolveTransmission)
     profile.reliability, profile.maintainability = M.getBrandReliability(vehicle)
     profile.transmissionName = nil
     profile.transmissionType = nil
+    profile.motorTransmissionTypes = nil
     profile.thermostatType = nil
     profile.coolingFanDrive = nil
     profile.electronicEngineControl, profile.hasCabTerminal = nil, nil

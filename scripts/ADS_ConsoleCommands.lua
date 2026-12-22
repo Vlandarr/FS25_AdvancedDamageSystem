@@ -3813,15 +3813,15 @@ end
 
 -- A copy of the current vehicle's engine as a removed engine unit, free of
 -- charge: every part keeps its make, condition and faults. The vehicle keeps
--- its engine.
-function AdvancedDamageSystem.ConsoleCommands:engineBox()
+-- its engine. With the argument "transmission": engine and transmission.
+function AdvancedDamageSystem.ConsoleCommands:engineBox(rawArgs, ...)
     if g_server == nil then
         print("ADS: Run parts box commands on the host or in single player.")
         return
     end
     local vehicle = self:getTargetVehicle()
     if vehicle == nil then return end
-    local engine, parts = ADS_EngineSwap.getFittedEngineUnit(vehicle)
+    local engine, parts = ADS_EngineSwap.getFittedEngineUnit(vehicle, parseArguments(rawArgs, ...)[1] == "transmission")
     if engine == nil then
         print(string.format("ADS: '%s' has no engine options or no engine parts.", vehicle:getFullName()))
         return
@@ -3831,7 +3831,8 @@ function AdvancedDamageSystem.ConsoleCommands:engineBox()
         print("ADS: " .. message)
         return
     end
-    print(string.format("ADS: Engine unit '%s' (%s hp, save id '%s') of %s with %d parts:", engine.name,
+    print(string.format("ADS: %s unit '%s' (%s hp, save id '%s') of %s with %d parts:",
+        engine.hasTransmission and "Engine and transmission" or "Engine", engine.name,
         engine.hp ~= nil and string.format("%.0f", engine.hp) or "-", engine.saveId, vehicle:getFullName(), #parts))
     for _, part in ipairs(parts) do
         print(string.format("  %-28s %-12s resource %.3f stress %.3f defect %s breakdowns '%s'", part.componentId,
@@ -4826,7 +4827,7 @@ addConsoleCommand("ads_setDirtAmount", "Sets vehicle dirt amount. Usage: ads_set
 addConsoleCommand("ads_setFuelLevel", "Sets vehicle fuel level. Usage: ads_setFuelLevel [0.0-1.0 or 0..100]", "setFuelLevel", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setHorsePower", "Sets horsepower on current vehicle. Usage: ads_setHorsePower [hp]", "setHorsePower", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_engineChange", "Prototype: lists engine options, or reloads the current vehicle with another one. Usage: ads_engineChange [optionIndex]", "engineChange", AdvancedDamageSystem.ConsoleCommands)
-addConsoleCommand("ads_engineBox", "Creates a copy of the current vehicle's engine as a removed engine unit, for tests. Usage: ads_engineBox", "engineBox", AdvancedDamageSystem.ConsoleCommands)
+addConsoleCommand("ads_engineBox", "Creates a copy of the current vehicle's engine as a removed engine unit, for tests. Usage: ads_engineBox [transmission]", "engineBox", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setOperatingTime", "Sets operating time on current vehicle. Usage: ads_setOperatingTime [hours]", "setOperatingTime", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setPlowMaxForce", "Sets maxForce on selected/attached plow. Usage: ads_setPlowMaxForce [kN]", "setPlowMaxForce", AdvancedDamageSystem.ConsoleCommands)
 addConsoleCommand("ads_setExcluded", "Excludes or includes the current vehicle in ADS. Usage: ads_setExcluded <true|false>", "setExcluded", AdvancedDamageSystem.ConsoleCommands)

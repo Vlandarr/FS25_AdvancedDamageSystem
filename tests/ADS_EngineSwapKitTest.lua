@@ -22,6 +22,7 @@ ChangeVehicleConfigEvent = {run = function() end}
 Vehicle = {xmlSchemaSavegame = {}}
 g_i18n = {getText = function(_, key)
     return ({ads_engine_swap_kit = "Engine swap: %s", ads_engine_swap_unit = "Engine: %s",
+        ads_powertrain_swap_kit = "Powertrain swap: %s", ads_powertrain_swap_unit = "Powertrain: %s",
         ads_engine_swap_hp = "%d hp", ads_engine_swap_hp_listed = "(listed %d hp)"})[key] or key
 end}
 AdvancedDamageSystem = {PART_TYPES = {OEM = "oem", USED = "used", AFTERMARKET = "aftermarket", PREMIUM = "premium"}}
@@ -32,7 +33,8 @@ local config = ADS_Config.ENGINE_SWAP
 -- List prices at the model's default options; the engine lacks a turbo and
 -- glow plugs, and the alternator is no engine part.
 local LIST_PRICES = {cylinderPistonCranktrain = 10000, cylinderHeadValveTrain = 6000, injectorSet = 3000,
-    engineOilPump = 1000, alternator = 900}
+    engineOilPump = 1000, alternator = 900, powershiftClutchPack = 4000, powershiftGearSet = 5000,
+    transmissionHydraulicControl = 1500, cvtVariator = 8000, manualGearSet = 2000, dryClutchPack = 700}
 local MULTIPLIERS = {oem = 1, aftermarket = 0.5, premium = 1.6}
 local applicable = {"alternator", "injectorSet", "engineOilPump", "cylinderHeadValveTrain", "cylinderPistonCranktrain"}
 ADS_Components = {
@@ -52,7 +54,13 @@ ADS_Maintenance = {PROCEDURE_TYPES = {}, registerProcedureType = function() end,
     getPartPrice = function(_, id, partType) return LIST_PRICES[id] * MULTIPLIERS[partType] end}
 ADS_Consumables = {isConsumableApplicable = function() return false end}
 ADS_VehicleProfile = {getBrandReliability = function() return 1, 1 end, getConsumableGrade = function() return "M" end,
-    normalizeConsumableGrade = function(grade) return grade end, getHasTurbochargerAtPower = function() end}
+    normalizeConsumableGrade = function(grade) return grade end, getHasTurbochargerAtPower = function() end,
+    -- The transmission name gives the type, as for the real vehicles; the
+    -- first tractor names none.
+    getTransmissionType = function(vehicle) return vehicle.transmissionType or "unknown" end,
+    getTransmissionTypeWithMotor = function(_, _, name)
+        return ({Active = "powershift", Direct = "variable", Manual = "manual"})[name] or "unknown"
+    end}
 ADS_ConsumablePack = {}
 ADS_Utils = {getNameByValue = function(values, value)
     for name, candidate in pairs(values) do
@@ -260,4 +268,117 @@ equal(info.newPrice, 16000 + 3000, "new price of the parts at their own make")
 equal(info.value, S.getResidualValue(16000, 0.5, 1) + S.getResidualValue(3000, 1, 1),
     "an engine unit sells for the sum of its parts")
 
-print("ADS_EngineSwapKit: price, parts menu, delivery and resale passed")
+-- ==========================================================
+--                   ENGINE AND TRANSMISSION
+-- ==========================================================
+
+local function count(list) return #list end
+equal(count(E.getPowertrainOptions(tractor)), 0, "no unit for a transmission of unknown type")
+
+local valtraItem = {xmlFilename = "valtra.xml", name = "T", defaultConfigurationIds = {motor = 1},
+    configurations = {motor = {
+        {saveId = "a1", name = "T155 Active", power = 155, price = 2000},
+        {saveId = "d1", name = "T155 Direct", power = 155, price = 12000},
+        {saveId = "a2", name = "T195", power = 195, price = 9000},
+        {saveId = "d2", name = "T195", power = 195, price = 21000},
+        {saveId = "m1", name = "T145", power = 145, price = 0},
+        {saveId = "x1", name = "T195 Test", power = 195, price = 100}
+    }}, specs = {transmission = {"Active", "Direct", "Active", "Direct", "Manual", "Prototype"}}}
+g_storeManager.getItemByXMLFilename = function(_, filename)
+    return filename == "farmall.xml" and storeItem or filename == "valtra.xml" and valtraItem or nil
+end
+for _, id in ipairs({"powershiftClutchPack", "transmissionHydraulicControl"}) do
+    applicable[#applicable + 1] = id
+end
+ADS_Components.isComponentInstalled = function(vehicle, id)
+    if vehicle.missing ~= nil and vehicle.missing[id] then return false end
+    for _, applicableId in ipairs(applicable) do
+        if applicableId == id then return true end
+    end
+    return false
+end
+local valtra = {spec_AdvancedDamageSystem = {}, configFileName = "valtra.xml", configurations = {motor = 1},
+    isServer = true, transmissionType = "powershift"}
+
+local options, reference = E.getPowertrainOptions(valtra)
+equal(#options, 5, "every option whose transmission type is known")
+equal(reference.saveId, "m1", "priced against the cheapest option of the model, of any transmission")
+
+local entries = {}
+for _, entry in ipairs(S.getCatalog(valtra)) do
+    if entry.engine ~= nil then entries[#entries + 1] = entry end
+end
+local ids = {}
+for i, entry in ipairs(entries) do ids[i] = entry.componentId end
+equal(table.concat(ids, ","), "engineSwap:a1,engineSwap:a2,powertrainSwap:a1,powertrainSwap:d1,powertrainSwap:d2,powertrainSwap:m1",
+    "engines, then the powertrains: the fitted one and those an engine swap does not reach")
+local fitted, direct, large = entries[3], entries[4], entries[5]
+equal(fitted.isInstalled, true, "the fitted powertrain is marked")
+equal(direct.isInstalled, false, "another is not")
+equal(direct.name, "Powertrain swap: T155 Direct, 155 hp", "a name with its transmission stays")
+equal(large.name, "Powertrain swap: T195 Direct, 195 hp", "a name without gets it")
+equal(entries[2].name, "Engine swap: T195, 195 hp", "an engine kit keeps the option name")
+equal(direct.iconId, "engineSwap", "one icon for both")
+local function gearbox(entry) return table.concat(entry.partIds, ",", #partIds + 1) end
+equal(gearbox(direct), "cvtVariator,transmissionHydraulicControl", "a stepless transmission has a variator")
+equal(gearbox(fitted), "powershiftClutchPack,transmissionHydraulicControl", "of the fitted type only the parts it has")
+equal(gearbox(entries[6]), "dryClutchPack,manualGearSet", "a manual one has clutch and gears")
+equal(#entries[2].partIds, #partIds, "an engine kit has no gearbox part")
+local rate, discount = config.HP_RATE, config.PARTS_DISCOUNT
+equal(fitted.prices.OEM, (20000 + 5500) * discount + 2000, "gearbox parts count in the price")
+equal(direct.prices.OEM, (20000 + 9500) * discount + 10 * rate, "power counts from the cheapest option")
+equal(large.prices.OEM, (20000 + 9500) * discount + 50 * rate, "for a larger engine too")
+equal(E.getUnitPartIds("engineSwap:a1"), config.PARTS, "work on an engine is work on its parts")
+local all = "," .. table.concat(E.getUnitPartIds("powertrainSwap:a1"), ",") .. ","
+for _, list in pairs(config.TRANSMISSION_PARTS) do
+    for _, id in ipairs(list) do equal(select(2, all:gsub("," .. id .. ",", "")), 1, id .. " once in a powertrain") end
+end
+
+-- Each kind of unit fits as what it is: an engine by its power, a powertrain
+-- as the very option.
+local function unitState(saveId, hp, hasTransmission)
+    return {motorConfigSaveId = saveId, engineHp = hp, hasTransmission = hasTransmission}
+end
+equal(E.isUnitForKit(valtra, unitState("d2", 195, true), "powertrainSwap:d2"), true, "a powertrain of another transmission")
+equal(E.isUnitForKit(valtra, unitState("d2", 195, true), "engineSwap:a2"), false, "is no engine")
+equal(E.isUnitForKit(valtra, unitState("d2", 195), "engineSwap:a2"), true, "its engine alone is one")
+equal(E.isUnitForKit(valtra, unitState("d2", 195), "powertrainSwap:d2"), false, "but no powertrain")
+equal(E.isUnitForKit(valtra, unitState("zz", 195, true), "powertrainSwap:d2"), false, "an unknown option fits nothing")
+equal(E.isUnitForKit(valtra, unitState("d2", 195, true), "cvtVariator"), false, "nor does it for a part")
+equal(E.getKitOption(valtra, "powertrainSwap:x1"), nil, "an unknown transmission is no powertrain")
+equal(E.getKitUnitName(valtra, "powertrainSwap:a2"), "Powertrain: T195 Active, 195 hp", "name of the unit")
+
+-- A used unit of the fitted transmission is offered where one lies.
+ADS_SparePartsBox.isCompatible = function(box, vehicle, kitId) return E.isUnitForKit(vehicle, box, kitId) end
+local function offers(boxes)
+    local list = {}
+    for i, option in ipairs((E.getPowertrainOffers(valtra, boxes))) do list[i] = option.saveId end
+    return table.concat(list, ",")
+end
+equal(offers(), "a1,d1,d2,m1", "sold new")
+equal(offers({unitState("a2", 195, true)}), "a1,d1,a2,d2,m1", "and the one that lies in the workshop")
+equal(offers({unitState("a2", 195)}), "a1,d1,d2,m1", "an engine is none")
+
+-- Order, delivery and the removed unit.
+spawned, charges = {}, {}
+local order = {{componentId = "powertrainSwap:d1", tier = "OEM", count = 1}}
+equal(S.purchase(valtra, order, 1, direct.prices.OEM), true, "powertrain bought")
+equal(spawned[1].engine.hasTransmission, true, "as one unit")
+equal(spawned[1].engine.saveId .. " " .. spawned[1].engine.name, "d1 T155 Direct", "of its option")
+equal(table.concat(spawned[1].parts, ","), table.concat(direct.partIds, ","), "with every part")
+ADS_Components.getInstalledPartSnapshot = function(vehicle, id)
+    if not ADS_Components.isComponentInstalled(vehicle, id) then return nil end
+    return {resource = 0.7, stress = 0.2, defect = false, breakdowns = "", partType = "oem"}
+end
+identity, records = E.getFittedEngineUnit(valtra, true)
+equal(identity.hasTransmission, true, "the removed unit has its transmission")
+equal(#records, 6, "with the gearbox parts")
+identity, records = E.getFittedEngineUnit(valtra)
+equal(identity.hasTransmission, false, "an engine alone has not")
+equal(#records, 4, "nor its parts")
+valtra.missing = {powershiftClutchPack = true, transmissionHydraulicControl = true}
+equal(E.getFittedEngineUnit(valtra, true).hasTransmission, false, "nor a vehicle whose gearbox is out")
+equal(E.getHandEngine(valtra).powertrainId, "powertrainSwap:a1", "the wheel can name both units")
+equal(E.getHandEngine(tractor).powertrainId, nil, "where the transmission is known")
+
+print("ADS_EngineSwapKit: price, parts menu, delivery, resale and powertrains passed")

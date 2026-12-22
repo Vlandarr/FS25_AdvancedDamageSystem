@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d KM"/>
         <text name="ads_engine_swap_hp_listed" text="(podane %d KM)"/>
         <text name="ads_engine_swap_parts" text="Części w zestawie"/>
+        <text name="ads_powertrain_swap_name" text="Silnik i skrzynia biegów"/>
+        <text name="ads_powertrain_swap_kit" text="Wymiana silnika i skrzyni biegów: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Silnik i skrzynia biegów: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Wymiana silnika"/>
         <text name="ads_ws_engine_swap_description" text="Wymienia kompletny silnik.&#10;Dostarczany bez oleju silnikowego i płynu chłodniczego."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Wymiana silnika i skrzyni biegów"/>
+        <text name="ads_ws_powertrain_swap_description" text="Wymienia silnik i skrzynię biegów.&#10;Dostarczany bez oleju silnikowego, płynu chłodniczego i oleju przekładniowego."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ten silnik wymaga także: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="wymiana silnika"/>
         <text name="ads_ws_progress_action_remove_engine" text="demontaż silnika"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Najpierw spuść olej silnikowy i płyn chłodniczy."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Silnik jest już wymontowany."/>
         <text name="ads_ws_error_engineStillInstalled" text="Najpierw wymontuj zamontowany silnik."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Najpierw spuść olej silnikowy, płyn chłodniczy i olej przekładniowy."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="Skrzynia biegów jest już wymontowana. Wymontuj sam silnik."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Części skrzyni biegów są nadal zamontowane. Najpierw je wymontuj albo zamontuj silnik bez skrzyni biegów."/>
         <text name="ads_ws_error_enginePalletRequired" text="W pobliżu nie ma palety z silnikiem do tego pojazdu."/>
         <text name="ads_ws_error_invalidPartType" text="Wybrana klasa części jest niedostępna dla tej pracy."/>
         <text name="ads_spare_parts_sample" text="Próbka"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="Dostępne części: %d"/>
         <text name="ads_wrench_remove_engine" text="Wymontuj silnik"/>
         <text name="ads_wrench_install_engine" text="Zamontuj silnik"/>
+        <text name="ads_wrench_remove_powertrain" text="Wymontuj silnik i skrzynię biegów"/>
+        <text name="ads_wrench_install_powertrain" text="Zamontuj silnik i skrzynię biegów"/>
         <text name="ads_wrench_choose_engine" text="Dostępne silniki: %d"/>
         <text name="ads_engine_start_missing_component" text="Uruchomienie silnika zablokowane: brak elementu %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="demontaż podzespołu"/>

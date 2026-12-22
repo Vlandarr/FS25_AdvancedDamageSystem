@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d k"/>
         <text name="ads_engine_swap_hp_listed" text="(uvedeno %d k)"/>
         <text name="ads_engine_swap_parts" text="Zahrnuté díly"/>
+        <text name="ads_powertrain_swap_name" text="Motor a převodovka"/>
+        <text name="ads_powertrain_swap_kit" text="Výměna motoru a převodovky: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Motor a převodovka: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Výměna motoru"/>
         <text name="ads_ws_engine_swap_description" text="Vymění celý motor.&#10;Dodává se bez motorového oleje a chladicí kapaliny."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Výměna motoru a převodovky"/>
+        <text name="ads_ws_powertrain_swap_description" text="Vymění motor a převodovku.&#10;Dodává se bez motorového oleje, chladicí kapaliny a převodového oleje."/>
         <text name="ads_ws_engine_swap_required_parts" text="Tento motor dále potřebuje: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="výměna motoru"/>
         <text name="ads_ws_progress_action_remove_engine" text="demontáž motoru"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Nejprve vypusťte motorový olej a chladicí kapalinu."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Motor je již demontován."/>
         <text name="ads_ws_error_engineStillInstalled" text="Nejprve demontujte namontovaný motor."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Nejprve vypusťte motorový olej, chladicí kapalinu a převodový olej."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="Převodovka je již demontována. Demontujte samotný motor."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Díly převodovky jsou stále namontovány. Nejprve je demontujte, nebo namontujte motor bez převodovky."/>
         <text name="ads_ws_error_enginePalletRequired" text="V blízkosti není paleta s motorem pro toto vozidlo."/>
         <text name="ads_ws_error_invalidPartType" text="Zvolená třída dílu není pro tuto práci k dispozici."/>
         <text name="ads_spare_parts_sample" text="Ukázka"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="Dostupné díly: %d"/>
         <text name="ads_wrench_remove_engine" text="Demontovat motor"/>
         <text name="ads_wrench_install_engine" text="Namontovat motor"/>
+        <text name="ads_wrench_remove_powertrain" text="Demontovat motor a převodovku"/>
+        <text name="ads_wrench_install_powertrain" text="Namontovat motor a převodovku"/>
         <text name="ads_wrench_choose_engine" text="Dostupné motory: %d"/>
         <text name="ads_engine_start_missing_component" text="Start motoru zablokován: chybí %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="demontáž komponenty"/>

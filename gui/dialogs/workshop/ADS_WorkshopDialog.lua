@@ -1792,6 +1792,8 @@ end
 local ADDITIONAL_WORK_SECTIONS = {
     {id = "engine", titleKey = "ads_ws_additional_section_engine", fallback = "Engine tuning"},
     {id = "engineSwap", titleKey = "ads_ws_additional_section_engine_swap", fallback = "Engine swap"},
+    {id = "powertrainSwap", titleKey = "ads_ws_additional_section_powertrain_swap",
+        fallback = "Engine and transmission swap"},
     {id = "transmission", titleKey = "ads_ws_additional_section_transmission", fallback = "Transmission tuning"},
     {id = "body", titleKey = "ads_ws_additional_section_body", fallback = "Body works"},
     {id = "upgrades", titleKey = "ads_ws_additional_section_upgrades", fallback = "Upgrades"}
@@ -1979,7 +1981,10 @@ local function getProcedureTargetName(procedure, vehicle)
     local types = ADS_Maintenance.PROCEDURE_TYPES
     if procedure.type == types.SWAP_ENGINE or procedure.type == types.REMOVE_ENGINE
         or procedure.type == types.INSTALL_ENGINE then
-        return ADS_EngineSwap.getKitEngineName(vehicle, procedure.targetId)
+        -- The action speaks of the engine; a powertrain says that it is both.
+        return ADS_EngineSwap.isPowertrainKit(procedure.targetId)
+            and ADS_EngineSwap.getKitUnitName(vehicle, procedure.targetId)
+            or ADS_EngineSwap.getKitEngineName(vehicle, procedure.targetId)
     end
     return tostring(procedure.targetId)
 end
@@ -2004,8 +2009,13 @@ end
 -- ==========================================================
 
 do
-    -- A new engine comes empty: these items join the order together with a swap.
-    local ENGINE_SWAP_FLUID_ITEMS = {"consumable_motorOil_replace", "consumable_coolant_replace"}
+    -- A new engine comes empty: of these items, those for the fluids the swap
+    -- drains join the order together with it.
+    local ENGINE_SWAP_FLUID_ITEMS = {
+        motorOil = "consumable_motorOil_replace",
+        coolant = "consumable_coolant_replace",
+        transmissionHydraulicOil = "consumable_transmissionHydraulicOil_replace"
+    }
 
     --- Names of the parts the vehicle also needs for the engine of a kit id, as
     --- a sentence; nil when it needs none. The impact wrench wheel shows it too.
@@ -2019,41 +2029,60 @@ do
             "This engine also needs: %s"), table.concat(names, ", ")) or nil
     end
 
-    local function getEngineSwapDescription(vehicle, option)
+    local function getEngineSwapDescription(vehicle, option, isPowertrain)
         local lines = {
-            ADS_EngineSwap.formatEngine(option.name, option.hp, option.labelHp),
-            getLocalizedText("ads_ws_engine_swap_description",
+            ADS_EngineSwap.getOptionText(option, isPowertrain),
+            isPowertrain and getLocalizedText("ads_ws_powertrain_swap_description",
+                "Replaces engine and transmission.\nComes without engine oil, coolant and transmission oil.")
+            or getLocalizedText("ads_ws_engine_swap_description",
                 "Replaces the complete engine.\nComes without engine oil and coolant.")
         }
-        lines[#lines + 1] = ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle, ADS_EngineSwap.getKitId(option))
+        lines[#lines + 1] = ADS_WorkshopDialog.getEngineRequiredPartsText(vehicle,
+            ADS_EngineSwap.getKitId(option, isPowertrain))
         return table.concat(lines, "\n")
+    end
+
+    local function getEngineSwapItems(self, vehicle, options, isPowertrain)
+        local items = {}
+        for _, option in ipairs(options) do
+            local kitId = ADS_EngineSwap.getKitId(option, isPowertrain)
+            items[#items + 1] = {
+                type = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE,
+                targetId = kitId,
+                partType = getDefaultQualityForType(self, QUALITY_TYPE_COMPONENT,
+                    {procedureType = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE}),
+                qualityType = QUALITY_TYPE_COMPONENT,
+                name = ADS_EngineSwap.getKitName(vehicle, kitId),
+                title = ADS_EngineSwap.getEngineIdentity(option, isPowertrain).name,
+                icon = "workshop_performance_engine_power.dds",
+                iconDirectory = WORKSHOP_ICON_DIRECTORY,
+                description = getEngineSwapDescription(vehicle, option, isPowertrain),
+                isInstalled = option.isFitted
+            }
+        end
+        return items
+    end
+
+    local function hasEngineSwap(vehicle)
+        return ADS_EngineSwap ~= nil and ADS_EngineSwap.isEnabled() and ADS_EngineSwap.hasEngineOptions(vehicle)
+            and #ADS_EngineSwap.getSwapPartIds(vehicle) > 0
     end
 
     ADS_WorkshopDialog.registerOrderItemProvider("engineSwap", {
         sectionId = "engineSwap",
         getItems = function(self, vehicle)
-            local items = {}
-            if ADS_EngineSwap == nil or not ADS_EngineSwap.isEnabled() or not ADS_EngineSwap.hasEngineOptions(vehicle)
-                or #ADS_EngineSwap.getSwapPartIds(vehicle) == 0 then
-                return items
-            end
-            for _, option in ipairs(ADS_EngineSwap.getSwapTargets(vehicle)) do
-                local kitId = ADS_EngineSwap.getKitId(option)
-                items[#items + 1] = {
-                    type = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE,
-                    targetId = kitId,
-                    partType = getDefaultQualityForType(self, QUALITY_TYPE_COMPONENT,
-                        {procedureType = ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE}),
-                    qualityType = QUALITY_TYPE_COMPONENT,
-                    name = ADS_EngineSwap.getKitName(vehicle, kitId),
-                    title = option.name,
-                    icon = "workshop_performance_engine_power.dds",
-                    iconDirectory = WORKSHOP_ICON_DIRECTORY,
-                    description = getEngineSwapDescription(vehicle, option),
-                    isInstalled = option.isFitted
-                }
-            end
-            return items
+            return hasEngineSwap(vehicle)
+                and getEngineSwapItems(self, vehicle, (ADS_EngineSwap.getSwapTargets(vehicle)), false) or {}
+        end
+    })
+
+    -- Besides the powertrains sold new, those that lie in the workshop.
+    ADS_WorkshopDialog.registerOrderItemProvider("powertrainSwap", {
+        sectionId = "powertrainSwap",
+        getItems = function(self, vehicle)
+            local boxes = self.partsInventory ~= nil and self.partsInventory.boxes or nil
+            return hasEngineSwap(vehicle)
+                and getEngineSwapItems(self, vehicle, (ADS_EngineSwap.getPowertrainOffers(vehicle, boxes)), true) or {}
         end
     })
 
@@ -2084,11 +2113,12 @@ do
         end
     end
 
-    function ADS_WorkshopDialog:selectEngineSwapFluids()
+    function ADS_WorkshopDialog:selectEngineSwapFluids(swapItem)
         self.engineSwapFluids = self.engineSwapFluids or {}
-        for _, id in ipairs(ENGINE_SWAP_FLUID_ITEMS) do
+        for fluidKey, id in pairs(ENGINE_SWAP_FLUID_ITEMS) do
             local item = ORDER_ITEM_BY_ID[id]
-            if item ~= nil and item.disabled ~= true and self.orderSelection[id] ~= true then
+            if item ~= nil and item.disabled ~= true and self.orderSelection[id] ~= true
+                and ADS_EngineSwap.isDrainedFluid(swapItem.targetId, fluidKey) then
                 self.orderSelection[id] = true
                 self.orderQualityById[id] = getOrderItemQuality(self, item)
                 self.engineSwapFluids[id] = true
@@ -6499,7 +6529,7 @@ function ADS_WorkshopDialog:onClickAdditionalWork(button)
     self.orderSelection[itemId] = selected
     self.orderQualityById[itemId] = selected and getOrderItemQuality(self, item) or nil
     if selected and item.procedureType == ADS_Maintenance.PROCEDURE_TYPES.SWAP_ENGINE then
-        self:selectEngineSwapFluids()
+        self:selectEngineSwapFluids(item)
     end
 
     self:syncOrderControls()

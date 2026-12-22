@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d pk"/>
         <text name="ads_engine_swap_hp_listed" text="(opgegeven %d pk)"/>
         <text name="ads_engine_swap_parts" text="Inbegrepen onderdelen"/>
+        <text name="ads_powertrain_swap_name" text="Motor en transmissie"/>
+        <text name="ads_powertrain_swap_kit" text="Ruil van motor en transmissie: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Motor en transmissie: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motorruil"/>
         <text name="ads_ws_engine_swap_description" text="Vervangt de complete motor.&#10;Wordt geleverd zonder motorolie en koelvloeistof."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Ruil van motor en transmissie"/>
+        <text name="ads_ws_powertrain_swap_description" text="Vervangt motor en transmissie.&#10;Wordt geleverd zonder motorolie, koelvloeistof en transmissieolie."/>
         <text name="ads_ws_engine_swap_required_parts" text="Deze motor heeft ook nodig: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="motorruil"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor demonteren"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Tap eerst de motorolie en koelvloeistof af."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="De motor is al gedemonteerd."/>
         <text name="ads_ws_error_engineStillInstalled" text="Demonteer eerst de gemonteerde motor."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Tap eerst de motorolie, koelvloeistof en transmissieolie af."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="De transmissie is al gedemonteerd. Demonteer alleen de motor."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Er zijn nog transmissieonderdelen gemonteerd. Demonteer die eerst of monteer een motor zonder transmissie."/>
         <text name="ads_ws_error_enginePalletRequired" text="Geen motorpallet voor dit voertuig in de buurt."/>
         <text name="ads_ws_error_invalidPartType" text="De gekozen onderdeelklasse is niet beschikbaar voor dit werk."/>
         <text name="ads_spare_parts_sample" text="Voorbeeld"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d onderdelen beschikbaar"/>
         <text name="ads_wrench_remove_engine" text="Motor demonteren"/>
         <text name="ads_wrench_install_engine" text="Motor monteren"/>
+        <text name="ads_wrench_remove_powertrain" text="Motor en transmissie demonteren"/>
+        <text name="ads_wrench_install_powertrain" text="Motor en transmissie monteren"/>
         <text name="ads_wrench_choose_engine" text="%d motoren beschikbaar"/>
         <text name="ads_engine_start_missing_component" text="Motorstart geblokkeerd: %s ontbreekt."/>
         <text name="ads_ws_progress_action_dismantle_component" text="onderdeel demonteren"/>

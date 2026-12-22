@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d ch"/>
         <text name="ads_engine_swap_hp_listed" text="(annoncé %d ch)"/>
         <text name="ads_engine_swap_parts" text="Pièces incluses"/>
+        <text name="ads_powertrain_swap_name" text="Moteur et transmission"/>
+        <text name="ads_powertrain_swap_kit" text="Échange moteur et transmission : %s"/>
+        <text name="ads_powertrain_swap_unit" text="Moteur et transmission : %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Échange moteur"/>
         <text name="ads_ws_engine_swap_description" text="Remplace le moteur complet.&#10;Livré sans huile moteur ni liquide de refroidissement."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Échange moteur et transmission"/>
+        <text name="ads_ws_powertrain_swap_description" text="Remplace le moteur et la transmission.&#10;Livré sans huile moteur, liquide de refroidissement ni huile de transmission."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ce moteur nécessite aussi : %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="échange du moteur"/>
         <text name="ads_ws_progress_action_remove_engine" text="dépose du moteur"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Vidangez d’abord l’huile moteur et le liquide de refroidissement."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Le moteur est déjà déposé."/>
         <text name="ads_ws_error_engineStillInstalled" text="Déposez d’abord le moteur en place."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Vidangez d’abord l’huile moteur, le liquide de refroidissement et l’huile de transmission."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="La transmission est déjà déposée. Déposez le moteur seul."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Des pièces de transmission sont encore en place. Déposez-les d’abord ou montez un moteur sans transmission."/>
         <text name="ads_ws_error_enginePalletRequired" text="Aucune palette moteur pour ce véhicule à proximité."/>
         <text name="ads_ws_error_invalidPartType" text="La classe de pièce choisie n'est pas disponible pour ce travail."/>
         <text name="ads_spare_parts_sample" text="Échantillon"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d pièces disponibles"/>
         <text name="ads_wrench_remove_engine" text="Déposer le moteur"/>
         <text name="ads_wrench_install_engine" text="Monter le moteur"/>
+        <text name="ads_wrench_remove_powertrain" text="Déposer le moteur et la transmission"/>
+        <text name="ads_wrench_install_powertrain" text="Monter le moteur et la transmission"/>
         <text name="ads_wrench_choose_engine" text="%d moteurs disponibles"/>
         <text name="ads_engine_start_missing_component" text="Démarrage du moteur bloqué : %s manquant."/>
         <text name="ads_ws_progress_action_dismantle_component" text="démontage du composant"/>

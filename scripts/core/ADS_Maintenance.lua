@@ -3444,15 +3444,15 @@ local function isExclusiveComponentWork(procedureType)
 end
 
 --- Component ids that a procedure (or its log entry) fits anew, or nil for a
---- procedure that fits none. An engine swap lists every part of an engine
---- unit; a vehicle may lack some of them.
+--- procedure that fits none. An engine swap lists every part of the engine
+--- unit its kit id names; a vehicle may lack some of them.
 function M.getFittedComponentIds(procedureType, targetId)
     if procedureType == M.PROCEDURE_TYPES.REPLACE_COMPONENT
         or procedureType == M.PROCEDURE_TYPES.INSTALL_COMPONENT then
         return {targetId}
     elseif procedureType == M.PROCEDURE_TYPES.SWAP_ENGINE
         or procedureType == M.PROCEDURE_TYPES.INSTALL_ENGINE then
-        return ADS_Config.ENGINE_SWAP.PARTS
+        return ADS_EngineSwap.getUnitPartIds(targetId)
     end
     return nil
 end
@@ -3463,7 +3463,7 @@ function M.getDismantledComponentIds(procedureType, targetId)
     if procedureType == M.PROCEDURE_TYPES.DISMANTLE_COMPONENT then
         return {targetId}
     elseif procedureType == M.PROCEDURE_TYPES.REMOVE_ENGINE then
-        return ADS_Config.ENGINE_SWAP.PARTS
+        return ADS_EngineSwap.getUnitPartIds(targetId)
     end
     return nil
 end
@@ -3513,9 +3513,11 @@ end
 --- top-up is quoted for the level before the swap. A replacement refills it.
 function M.isEngineSwapTopUp(first, second)
     local types = M.PROCEDURE_TYPES
-    local topUp = first.type == types.TOP_UP_FLUID and second.type == types.SWAP_ENGINE and first
-        or second.type == types.TOP_UP_FLUID and first.type == types.SWAP_ENGINE and second or nil
-    return topUp ~= nil and (topUp.targetId == "motorOil" or topUp.targetId == "coolant")
+    if first.type == types.SWAP_ENGINE then
+        first, second = second, first
+    end
+    return first.type == types.TOP_UP_FLUID and second.type == types.SWAP_ENGINE
+        and ADS_EngineSwap.isDrainedFluid(second.targetId, first.targetId)
 end
 
 local function hasFluidProcedureConflict(workOrder, procedure)

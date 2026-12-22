@@ -4420,16 +4420,17 @@ function M.spawnDismantledComponentBox(vehicle, componentId, removedSnapshot)
 end
 
 -- What fitting the box installs on the vehicle: the component, or for the
--- engine unit (ENGINE_ID) the kit id of the engine on the pallet, which may
--- be any engine the vehicle takes. Nil when the box does not fit.
+-- engine unit (ENGINE_ID) the kit id of the engine on the pallet, with or
+-- without its transmission, which may be any the vehicle takes. Nil when the
+-- box does not fit.
 local function getInstallTarget(vehicle, box, componentId)
     if componentId == ADS_SparePartsBox.ENGINE_ID then
-        local option = ADS_SparePartsBox.isEngineBox(box)
-            and ADS_EngineSwap.getUnitOption(vehicle, ADS_SparePartsBox.getState(box)) or nil
+        local state = ADS_SparePartsBox.isEngineBox(box) and ADS_SparePartsBox.getState(box) or nil
+        local option = state ~= nil and ADS_EngineSwap.getUnitOption(vehicle, state) or nil
         if option == nil then
             return nil
         end
-        componentId = ADS_EngineSwap.getKitId(option)
+        componentId = ADS_EngineSwap.getKitId(option, state.hasTransmission)
     end
     return ADS_SparePartsBox.isCompatible(box, vehicle, componentId, nil) and componentId or nil
 end
@@ -4512,7 +4513,7 @@ end
 --- with REMOVE_ENGINE or INSTALL_ENGINE). procedureType is a
 --- PROCEDURE_TYPES value; report is ADS_Maintenance.getConfirmedData;
 --- inventory a scanParts result; extraDescriptor optional {partBoxId, partType,
---- targetId (of an engine)}.
+--- targetId (of an engine)} or {withTransmission} to remove both as one unit.
 --- Returns {allowed, reason (text), descriptor, price, hours, candidates}.
 function M.getHandWorkOption(vehicle, componentId, procedureType, report, inventory, extraDescriptor)
     local types = ADS_Maintenance.PROCEDURE_TYPES
@@ -4538,7 +4539,8 @@ function M.getHandWorkOption(vehicle, componentId, procedureType, report, invent
     inventory = inventory or M.scanParts(vehicle, ctx)
     if procedureType == types.REMOVE_ENGINE then
         local engine = ADS_EngineSwap.getHandEngine(vehicle)
-        descriptor.targetId = engine ~= nil and engine.kitId or nil
+        local withTransmission = extraDescriptor ~= nil and extraDescriptor.withTransmission == true
+        descriptor.targetId = engine ~= nil and engine[withTransmission and "powertrainId" or "kitId"] or nil
     elseif isInstallWork(procedureType) then
         local candidates = M.getInstallCandidates(vehicle, componentId, inventory, getLocalPlayer())
         option.candidates = candidates

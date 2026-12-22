@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d к.с."/>
         <text name="ads_engine_swap_hp_listed" text="(заявлено %d к.с.)"/>
         <text name="ads_engine_swap_parts" text="Деталей у комплекті"/>
+        <text name="ads_powertrain_swap_name" text="Двигун і трансмісія"/>
+        <text name="ads_powertrain_swap_kit" text="Заміна двигуна і трансмісії: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Двигун і трансмісія: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Заміна двигуна"/>
         <text name="ads_ws_engine_swap_description" text="Замінює двигун повністю.&#10;Постачається без моторної оливи та охолоджувальної рідини."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Заміна двигуна і трансмісії"/>
+        <text name="ads_ws_powertrain_swap_description" text="Замінює двигун і трансмісію.&#10;Постачається без моторної оливи, охолоджувальної рідини та трансмісійної оливи."/>
         <text name="ads_ws_engine_swap_required_parts" text="Цьому двигуну також потрібні: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="заміна двигуна"/>
         <text name="ads_ws_progress_action_remove_engine" text="зняття двигуна"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Спочатку злийте моторну оливу та охолоджувальну рідину."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Двигун уже знято."/>
         <text name="ads_ws_error_engineStillInstalled" text="Спочатку зніміть встановлений двигун."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Спочатку злийте моторну оливу, охолоджувальну рідину та трансмісійну оливу."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="Трансмісію вже знято. Зніміть лише двигун."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Деталі трансмісії ще встановлені. Спочатку зніміть їх або встановіть двигун без трансмісії."/>
         <text name="ads_ws_error_enginePalletRequired" text="Поруч немає палети з двигуном для цієї машини."/>
         <text name="ads_ws_error_invalidPartType" text="Обраний клас запчастини недоступний для цієї роботи."/>
         <text name="ads_spare_parts_sample" text="Зразок"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="Доступно деталей: %d"/>
         <text name="ads_wrench_remove_engine" text="Зняти двигун"/>
         <text name="ads_wrench_install_engine" text="Встановити двигун"/>
+        <text name="ads_wrench_remove_powertrain" text="Зняти двигун і трансмісію"/>
+        <text name="ads_wrench_install_powertrain" text="Встановити двигун і трансмісію"/>
         <text name="ads_wrench_choose_engine" text="Доступно двигунів: %d"/>
         <text name="ads_engine_start_missing_component" text="Запуск двигуна заблоковано: відсутній %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="демонтаж компонента"/>

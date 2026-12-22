@@ -262,7 +262,8 @@ ADS_VehicleProfile = {
     end,
     getBatteryGradeCapacityAh = function(grade)
         return ({S = 110, M = 150, L = 225})[grade]
-    end
+    end,
+    getTransmissionType = function() return "unknown" end
 }
 
 dofile("scripts/core/ADS_Thermal.lua")
@@ -2916,7 +2917,9 @@ end)()
     ADS_Consumables.isConsumableApplicable = function(vehicle, key)
         return key == "coolant" or key == "battery" or savedConsumable(vehicle, key)
     end
-    ADS_Consumables.getConsumableKind = function(key) return key == "coolant" and "fluid" or savedKind(key) end
+    ADS_Consumables.getConsumableKind = function(key)
+        return (key == "coolant" or key == "transmissionHydraulicOil") and "fluid" or savedKind(key)
+    end
 
     ADS_Consumables.FLUID_KEYS.coolant = true
 
@@ -3035,6 +3038,50 @@ end)()
     dialog:onClickAdditionalWork(cards.card3)
     dialog:onClickAdditionalWork(cards.card3)
     assertEqual(dialog.orderSelection.consumable_motorOil_replace, true, "an oil change ordered before stays")
+    dialog.orderSelection.consumable_motorOil_replace = false
+
+    -- Engine and transmission: a section of its own, with the transmission oil.
+    engines[4] = {saveId = "4", name = "160 D", hp = 160, price = 0, transmission = "Direct"}
+    local savedOptions, savedInstalled = E.getPowertrainOptions, ADS_Components.isComponentInstalled
+    ADS_Components.isComponentInstalled = function() return true end
+    E.getPowertrainOptions = function() return {engines[1], engines[2], engines[4]}, engines[1] end
+    dialog:buildServiceData()
+    local sectionIds, powertrainCards = {}, {}
+    for _, group in ipairs(dialog.additionalWorkSections) do
+        sectionIds[#sectionIds + 1] = group.id
+        for _, row in ipairs(group.id == "powertrainSwap" and group.items or {}) do
+            for _, card in ipairs(row.cards) do powertrainCards[#powertrainCards + 1] = card end
+        end
+    end
+    assertTrue(table.concat(sectionIds, ","):find("engineSwap,powertrainSwap", 1, true) ~= nil,
+        "powertrains follow the engines: " .. table.concat(sectionIds, ","))
+    assertEqual(#powertrainCards, 2, "the fitted one and the one with another transmission")
+    assertEqual(powertrainCards[1].isInstalled, true, "the fitted one is marked")
+    assertEqual(powertrainCards[2].title, "160 D Direct", "the card names the transmission")
+    assertTrue(powertrainCards[2].description:find("needs: Battery", 1, true) ~= nil, "and the parts it needs")
+    local powertrainId = powertrainCards[2].itemId
+    assertEqual(powertrainId, "provider_powertrainSwap_swapEngine_powertrainSwap:4", "with its own order id")
+    local savedFluid = ADS_Consumables.isConsumableApplicable
+    ADS_Consumables.isConsumableApplicable = function(vehicle, key)
+        return key == "transmissionHydraulicOil" or savedFluid(vehicle, key)
+    end
+    ADS_Consumables.FLUID_KEYS.transmissionHydraulicOil = true
+    dialog:buildServiceData()
+    local powertrainButton = {adsOrderId = powertrainId}
+    dialog:onClickAdditionalWork(powertrainButton)
+    assertEqual(dialog.orderSelection[powertrainId], true, "the powertrain is in the order")
+    for _, key in ipairs({"motorOil", "coolant", "transmissionHydraulicOil"}) do
+        assertEqual(dialog.orderSelection["consumable_" .. key .. "_replace"], true, "with new " .. key)
+    end
+    dialog:onClickAdditionalWork(powertrainButton)
+    assertEqual(dialog.orderSelection.consumable_transmissionHydraulicOil_replace, false, "which leaves with it")
+    dialog:onClickAdditionalWork({adsOrderId = swapId})
+    assertEqual(dialog.orderSelection.consumable_transmissionHydraulicOil_replace == true, false,
+        "an engine alone keeps the transmission oil")
+    dialog:onClickAdditionalWork({adsOrderId = swapId})
+    ADS_Consumables.isConsumableApplicable = savedFluid
+    ADS_Consumables.FLUID_KEYS.transmissionHydraulicOil = nil
+    E.getPowertrainOptions, ADS_Components.isComponentInstalled, engines[4] = savedOptions, savedInstalled, nil
 
     obstacle = "aiActive"
     dialog:buildServiceData()
@@ -3059,6 +3106,10 @@ end)()
     local texts = ADS_WorkshopDialog.helpers.getProcedureOperationText(
         {type = "swapEngine", targetId = "engineSwap:3"}, dialog.vehicle)
     assertTrue(texts:find("160 C", 1, true) ~= nil, "progress names the engine: " .. texts)
+    texts = ADS_WorkshopDialog.helpers.getProcedureOperationText(
+        {type = "swapEngine", targetId = "powertrainSwap:3"}, dialog.vehicle)
+    assertTrue(texts:find("ads_powertrain_swap_unit", 1, true) ~= nil or texts:find("Engine and transmission", 1, true) ~= nil,
+        "and says when the transmission comes too: " .. texts)
     ADS_EngineSwap, COMPONENT_DEFINITIONS.injectorSet, ADS_Consumables.FLUID_KEYS.coolant = nil, nil, nil
     ADS_Components.getApplicableComponents = savedApplicable
     ADS_Consumables.isConsumableApplicable, ADS_Consumables.getConsumableKind = savedConsumable, savedKind

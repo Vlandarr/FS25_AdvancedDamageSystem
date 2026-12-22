@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d LE"/>
         <text name="ads_engine_swap_hp_listed" text="(megadva %d LE)"/>
         <text name="ads_engine_swap_parts" text="Tartalmazott alkatrészek"/>
+        <text name="ads_powertrain_swap_name" text="Motor és váltó"/>
+        <text name="ads_powertrain_swap_kit" text="Motor és váltó cseréje: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Motor és váltó: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motorcsere"/>
         <text name="ads_ws_engine_swap_description" text="A teljes motort kicseréli.&#10;Motorolaj és hűtőfolyadék nélkül érkezik."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Motor és váltó cseréje"/>
+        <text name="ads_ws_powertrain_swap_description" text="A motort és a váltót is kicseréli.&#10;Motorolaj, hűtőfolyadék és váltóolaj nélkül érkezik."/>
         <text name="ads_ws_engine_swap_required_parts" text="Ehhez a motorhoz ez is kell: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="motorcsere"/>
         <text name="ads_ws_progress_action_remove_engine" text="motor kiszerelése"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Előbb eressze le a motorolajat és a hűtőfolyadékot."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="A motor már ki van szerelve."/>
         <text name="ads_ws_error_engineStillInstalled" text="Előbb szerelje ki a beépített motort."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Előbb eressze le a motorolajat, a hűtőfolyadékot és a váltóolajat."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="A váltó már ki van szerelve. Csak a motort szerelje ki."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="A váltó alkatrészei még be vannak szerelve. Előbb szerelje ki őket, vagy szereljen be egy motort váltó nélkül."/>
         <text name="ads_ws_error_enginePalletRequired" text="Nincs a közelben ehhez a járműhöz való motorraklap."/>
         <text name="ads_ws_error_invalidPartType" text="A kiválasztott alkatrészosztály ehhez a munkához nem érhető el."/>
         <text name="ads_spare_parts_sample" text="Bemutatópéldány"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d elérhető alkatrész"/>
         <text name="ads_wrench_remove_engine" text="Motor kiszerelése"/>
         <text name="ads_wrench_install_engine" text="Motor beszerelése"/>
+        <text name="ads_wrench_remove_powertrain" text="Motor és váltó kiszerelése"/>
+        <text name="ads_wrench_install_powertrain" text="Motor és váltó beszerelése"/>
         <text name="ads_wrench_choose_engine" text="%d elérhető motor"/>
         <text name="ads_engine_start_missing_component" text="A motor indítása letiltva: hiányzik a(z) %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="alkatrész leszerelése"/>

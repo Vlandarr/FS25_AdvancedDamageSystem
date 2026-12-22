@@ -20,9 +20,10 @@
 -- cannot switch back to the old engine for free.
 --
 -- Some vehicles bundle the transmission into the engine options (Valtra T:
--- each hp level as Active, Versu and Direct). A swap changes the engine
--- only: its targets are the options with the fitted option's transmission
--- name, and the pricing reference is the cheapest option of that group.
+-- each hp level as Active, Versu and Direct). An engine swap changes the
+-- engine only: its targets are the options with the fitted option's
+-- transmission name, and the pricing reference is the cheapest option of
+-- that group. Another transmission comes with the powertrain (see below).
 -- Options without transmission names form one group. The transmission name
 -- per option is the one ADS_VehicleProfile reads to type the gearbox.
 -- A different top speed counts as a transmission change too (Fendt 800:
@@ -83,11 +84,27 @@
 -- the steering stay as built (spec.hydraulicHp) until an engine needs another
 -- type of pump (ADS_Hydraulic.needsLargerPump), which is then replaced too.
 --
+-- Powertrain: engine and transmission as one unit, which changes to an option
+-- with another transmission or top speed. A kit id with POWERTRAIN_ID_PREFIX
+-- instead of KIT_ID_PREFIX names it everywhere an engine's kit id is used
+-- (parts menu, orders, log), and all the work above and below is the same
+-- code. What differs:
+--   - the unit also holds the gearbox parts of its option's transmission type
+--     (ENGINE_SWAP.TRANSMISSION_PARTS); a vehicle whose type is unknown has
+--     none and gets no powertrain. The hydraulic pump, PTO and axles stay;
+--   - it fits every vehicle of the model, but only as the very option it came
+--     from (save id), and its price reference is the cheapest option of all;
+--   - sold new are the options an engine swap cannot reach and the fitted one;
+--   - the transmission oil is drained too;
+--   - it takes the place of both: with the engine out and gearbox parts still
+--     in, the vehicle takes an engine, or a powertrain once they are out.
+--
 -- By hand: the player's own work with the impact wrench takes an engine out
 -- and puts one in as two orders, with the crane and scanner of a swap
 -- (ADS_PlayerWorkshop offers them, ADS_ServicePointHud shows them):
 --   - REMOVE_ENGINE puts the old engine down beside the vehicle as a used
---     unit and dismantles every part of it. The transmission stays.
+--     unit and dismantles every part of it. The transmission stays, unless
+--     the player takes both out as a powertrain.
 --   - INSTALL_ENGINE fits a unit that lies nearby, for its time share of the
 --     swap's labor, and is a swap from there on. The unit is used up; the
 --     required parts are bought with the work at list price, in the make of
@@ -97,7 +114,7 @@
 -- swap order: it fits an engine all the same and has no old one to return.
 --
 -- Console: ads_engineChange changes the option and leaves the parts alone;
--- ads_engineBox makes a unit of the fitted engine.
+-- ads_engineBox makes a unit of the fitted engine ("transmission": of both).
 
 ADS_EngineSwap = ADS_EngineSwap or {}
 
@@ -110,6 +127,8 @@ local M = ADS_EngineSwap
 M.MOTOR_CONFIG_NAME = "motor"
 -- Order id of a kit in the parts menu: the prefix and the option's save id.
 M.KIT_ID_PREFIX = "engineSwap:"
+-- The same for engine and transmission as one unit.
+M.POWERTRAIN_ID_PREFIX = "powertrainSwap:"
 -- An engine unit without it is not an engine (electric vehicles).
 M.CORE_PART_ID = "cylinderPistonCranktrain"
 
@@ -129,6 +148,8 @@ local ENGINE_HP_TOLERANCE = 1
 -- Fluids that leave with the old engine. By hand they are drained before; the
 -- amount (l) that counts as empty is the one of the drain points (ADS_FieldDrain).
 local ENGINE_FLUIDS = {"motorOil", "coolant"}
+-- The gearbox oil; tractors with a shared circuit use it in the hydraulics too.
+local POWERTRAIN_FLUIDS = {"motorOil", "coolant", "transmissionHydraulicOil"}
 local FLUID_RESIDUE_LITERS = 0.05
 -- Old parts that a new engine replaces lie this far (m) apart.
 local REPLACED_PART_SPACING = 0.6
@@ -340,12 +361,13 @@ end
 
 --- The engine options of a vehicle in shop order: {index, saveId, name,
 --- hp, labelHp, price, vehicleName, transmission, topSpeed, isFitted,
---- isSwapTarget, isReference}. Empty for a vehicle without motor configurations. hp is
---- the torque curve's power, else the store label (labelHp); nil when the
---- vehicle file has neither. Swap targets share the fitted option's
---- transmission and top speed (the fitted option included: a same-engine
---- swap);
---- the reference is the cheapest swap target, lowest index first.
+--- isSwapTarget, isReference, isSpeedVariant (another option has the same
+--- transmission with a different top speed)}. Empty for a vehicle without
+--- motor configurations. hp is the torque curve's power, else the store
+--- label (labelHp); nil when the vehicle file has neither. Swap targets
+--- share the fitted option's transmission and top speed (the fitted option
+--- included: a same-engine swap); the reference is the cheapest swap target,
+--- lowest index first.
 function M.getEngineOptions(vehicle)
     local options = {}
     local items = getMotorConfigItems(vehicle)
@@ -375,7 +397,12 @@ function M.getEngineOptions(vehicle)
 
     local fitted = fittedIndex ~= nil and options[fittedIndex] or nil
     local reference = nil
+    local speeds, speedVariants = {}, {}
     for _, option in ipairs(options) do
+        local transmission = option.transmission or ""
+        speeds[transmission] = speeds[transmission] or option.topSpeed
+        speedVariants[transmission] = speedVariants[transmission]
+            or not isSameTopSpeed(option.topSpeed, speeds[transmission])
         option.isSwapTarget = fitted == nil or (option.transmission == fitted.transmission
             and isSameTopSpeed(option.topSpeed, fitted.topSpeed))
         if option.isSwapTarget and (reference == nil or option.price < reference.price) then
@@ -384,6 +411,9 @@ function M.getEngineOptions(vehicle)
     end
     if reference ~= nil then
         reference.isReference = true
+    end
+    for _, option in ipairs(options) do
+        option.isSpeedVariant = speedVariants[option.transmission or ""] == true
     end
     return options
 end
@@ -399,6 +429,54 @@ function M.getSwapTargets(vehicle)
         end
     end
     return targets, reference
+end
+
+-- Transmission type an engine option brings, by the rules of the vehicle.
+local function getOptionTransmissionType(vehicle, option)
+    return ADS_VehicleProfile.getTransmissionTypeWithMotor(vehicle, option.index, option.transmission)
+end
+
+-- Gearbox parts of a transmission type, nil when it has none.
+local function getTransmissionPartIds(transmissionType)
+    local ids = (ADS_Config.ENGINE_SWAP.TRANSMISSION_PARTS or {})[transmissionType]
+    return ids ~= nil and #ids > 0 and ids or nil
+end
+
+--- The options engine and transmission can be changed to as one unit, in shop
+--- order, and the pricing reference (the cheapest option of the vehicle).
+--- Empty when the transmission type of the vehicle is not known.
+function M.getPowertrainOptions(vehicle)
+    local targets, reference = {}, nil
+    if getTransmissionPartIds(ADS_VehicleProfile.getTransmissionType(vehicle)) == nil then
+        return targets, reference
+    end
+    for _, option in ipairs(M.getEngineOptions(vehicle)) do
+        if reference == nil or option.price < reference.price then
+            reference = option
+        end
+        if getTransmissionPartIds(getOptionTransmissionType(vehicle, option)) ~= nil then
+            targets[#targets + 1] = option
+        end
+    end
+    return targets, reference
+end
+
+--- The powertrains offered for a vehicle: those sold new, which are the options
+--- an engine swap does not reach and the fitted one, and those of the units
+--- among boxes (optional, world objects). Also returns the reference.
+function M.getPowertrainOffers(vehicle, boxes)
+    local options, reference = M.getPowertrainOptions(vehicle)
+    local offers = {}
+    for _, option in ipairs(options) do
+        local isOffered = option.isFitted or not option.isSwapTarget
+        for _, box in ipairs(not isOffered and boxes or {}) do
+            isOffered = isOffered or ADS_SparePartsBox.isCompatible(box, vehicle, M.getKitId(option, true))
+        end
+        if isOffered then
+            offers[#offers + 1] = option
+        end
+    end
+    return offers, reference
 end
 
 --- Whether the vehicle offers a choice of engine.
@@ -419,11 +497,53 @@ function M.isEnabled()
     return getConfig().ENABLED ~= false
 end
 
+--- Whether a kit id stands for engine and transmission as one unit.
+function M.isPowertrainKit(kitId)
+    return string.sub(tostring(kitId or ""), 1, #M.POWERTRAIN_ID_PREFIX) == M.POWERTRAIN_ID_PREFIX
+end
+
+-- Part ids of any powertrain, collected once.
+local powertrainPartIds
+
+--- Ids of every part a unit can hold, whatever the vehicle and its option.
+--- Shared lists, not to be changed.
+function M.getUnitPartIds(kitId)
+    local engineParts = getConfig().PARTS or {}
+    if not M.isPowertrainKit(kitId) then
+        return engineParts
+    end
+    if powertrainPartIds == nil then
+        powertrainPartIds = {unpack(engineParts)}
+        local isListed = {}
+        for _, transmissionParts in pairs(getConfig().TRANSMISSION_PARTS or {}) do
+            for _, id in ipairs(transmissionParts) do
+                if not isListed[id] then
+                    isListed[id] = true
+                    powertrainPartIds[#powertrainPartIds + 1] = id
+                end
+            end
+        end
+    end
+    return powertrainPartIds
+end
+
+-- Gearbox parts of the unit with an engine option (default: the fitted one).
+-- Of the vehicle's own transmission type only the parts it has.
+local function appendTransmissionParts(vehicle, option, applicable, ids)
+    local fittedType = ADS_VehicleProfile.getTransmissionType(vehicle)
+    local optionType = option ~= nil and getOptionTransmissionType(vehicle, option) or fittedType
+    for _, id in ipairs(getTransmissionPartIds(optionType) or {}) do
+        if applicable[id] or optionType ~= fittedType then
+            ids[#ids + 1] = id
+        end
+    end
+end
+
 --- Ids of the engine unit's parts the vehicle has, in ENGINE_SWAP.PARTS
 --- order; empty for a vehicle without a combustion engine. With an engine
 --- option: the parts it has with that engine, which only differ by the
---- turbocharger.
-function M.getSwapPartIds(vehicle, option)
+--- turbocharger. isPowertrain: the gearbox parts follow.
+function M.getSwapPartIds(vehicle, option, isPowertrain)
     local applicable = {}
     for _, definition in ipairs(ADS_Components.getApplicableComponents(vehicle)) do
         applicable[definition.id] = true
@@ -441,19 +561,27 @@ function M.getSwapPartIds(vehicle, option)
                 ids[#ids + 1] = id
             end
         end
+        if isPowertrain then
+            appendTransmissionParts(vehicle, option, applicable, ids)
+        end
     end
     return ids
 end
 
---- Ids of the engine unit's parts that are on the vehicle (both sides).
-function M.getInstalledPartIds(vehicle)
+--- Ids of the unit's parts that are on the vehicle (both sides).
+function M.getInstalledPartIds(vehicle, isPowertrain)
     local ids = {}
-    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+    for _, id in ipairs(M.getSwapPartIds(vehicle, nil, isPowertrain)) do
         if ADS_Components.isComponentInstalled(vehicle, id) then
             ids[#ids + 1] = id
         end
     end
     return ids
+end
+
+-- Whether a gearbox part of the powertrain is on the vehicle.
+local function isTransmissionInstalled(vehicle)
+    return #M.getInstalledPartIds(vehicle, true) > #M.getInstalledPartIds(vehicle)
 end
 
 --- Price of the kit of one engine option in whole money units (see the
@@ -493,29 +621,55 @@ function M.formatEngine(name, hp, labelHp)
     return text
 end
 
---- Item name of an engine unit.
-function M.getUnitName(name, hp)
-    return string.format(g_i18n:getText("ads_engine_swap_unit"), M.formatEngine(name, hp))
+--- Item name of an engine unit, or of one with its transmission.
+function M.getUnitName(name, hp, hasTransmission)
+    return string.format(g_i18n:getText(hasTransmission and "ads_powertrain_swap_unit" or "ads_engine_swap_unit"),
+        M.formatEngine(name, hp))
 end
 
---- Identity an engine box keeps of an option: {saveId, name, hp}.
-function M.getEngineIdentity(option)
+-- Name of an option; as a powertrain with the transmission and, where options
+-- differ in nothing else, the top speed, unless the name states them.
+local function getOptionName(option, isPowertrain)
+    local name = tostring(option.name or option.vehicleName or option.index)
+    if not isPowertrain then
+        return name
+    end
+    if option.transmission ~= nil
+        and string.find(string.lower(name), string.lower(option.transmission), 1, true) == nil then
+        name = name .. " " .. option.transmission
+    end
+    if option.isSpeedVariant and option.topSpeed ~= nil and string.find(name, "km/h", 1, true) == nil then
+        name = string.format("%s %.0f km/h", name, option.topSpeed)
+    end
+    return name
+end
+
+--- Name of an option with its power, as formatEngine writes it.
+function M.getOptionText(option, isPowertrain)
+    return M.formatEngine(getOptionName(option, isPowertrain), option.hp, option.labelHp)
+end
+
+--- Identity an engine box keeps of an option: {saveId, name, hp,
+--- hasTransmission (a powertrain)}.
+function M.getEngineIdentity(option, isPowertrain)
     return {
         saveId = tostring(option.saveId or option.index),
-        name = tostring(option.name or option.vehicleName or option.index),
-        hp = option.hp
+        name = getOptionName(option, isPowertrain),
+        hp = option.hp,
+        hasTransmission = isPowertrain == true
     }
 end
 
---- Id of the kit that fits an engine option, such as "engineSwap:3".
-function M.getKitId(option)
-    return M.KIT_ID_PREFIX .. M.getEngineIdentity(option).saveId
+--- Id of the kit that fits an engine option, such as "engineSwap:3", or
+--- "powertrainSwap:3" with its transmission.
+function M.getKitId(option, isPowertrain)
+    return (isPowertrain and M.POWERTRAIN_ID_PREFIX or M.KIT_ID_PREFIX) .. tostring(option.saveId or option.index)
 end
 
 --- Parts menu entries of the kits sold for a vehicle, one per swap target
---- (the fitted engine included). Same shape as the other ADS_PartsShop
---- catalog entries, plus name, iconId, engine (identity), partIds and
---- isInstalled for the fitted engine.
+--- (the fitted engine included), then one per powertrain sold. Same shape as
+--- the other ADS_PartsShop catalog entries, plus name, iconId, engine
+--- (identity), partIds and isInstalled for the fitted option.
 function M.getKitEntries(vehicle, modelTarget, tiers)
     local entries = {}
     if not M.isEnabled() or modelTarget == nil or not M.hasEngineOptions(vehicle) then
@@ -524,18 +678,16 @@ function M.getKitEntries(vehicle, modelTarget, tiers)
     if #M.getSwapPartIds(vehicle) == 0 then
         return entries
     end
-    local options, reference = M.getSwapTargets(vehicle)
-    for _, option in ipairs(options) do
-        if reference ~= nil then
-            local engine = M.getEngineIdentity(option)
-            local partIds = M.getSwapPartIds(vehicle, option)
+    local function addEntries(options, reference, isPowertrain)
+        local nameKey = isPowertrain and "ads_powertrain_swap_kit" or "ads_engine_swap_kit"
+        for _, option in ipairs(reference ~= nil and options or {}) do
+            local partIds = M.getSwapPartIds(vehicle, option, isPowertrain)
             local entry = {
-                componentId = M.getKitId(option),
-                nameKey = "ads_engine_swap_kit",
-                name = string.format(g_i18n:getText("ads_engine_swap_kit"),
-                    M.formatEngine(engine.name, option.hp, option.labelHp)),
+                componentId = M.getKitId(option, isPowertrain),
+                nameKey = nameKey,
+                name = string.format(g_i18n:getText(nameKey), M.getOptionText(option, isPowertrain)),
                 iconId = ADS_SparePartsBox.ENGINE_ID,
-                engine = engine,
+                engine = M.getEngineIdentity(option, isPowertrain),
                 isInstalled = option.isFitted == true,
                 partIds = partIds,
                 prices = {}
@@ -546,13 +698,19 @@ function M.getKitEntries(vehicle, modelTarget, tiers)
             entries[#entries + 1] = entry
         end
     end
+    local targets, reference = M.getSwapTargets(vehicle)
+    addEntries(targets, reference, false)
+    targets, reference = M.getPowertrainOffers(vehicle)
+    addEntries(targets, reference, true)
     return entries
 end
 
 --- Server: identity of the fitted engine and a record per installed part of
 --- it, as an engine box stores them (ADS_SparePartsBox.spawnEngineBox). The
 --- vehicle is not changed. Nil without a fitted option or installed parts.
-function M.getFittedEngineUnit(vehicle)
+--- isPowertrain: with the gearbox parts; a vehicle that has none left gives
+--- a plain engine.
+function M.getFittedEngineUnit(vehicle, isPowertrain)
     local fitted = nil
     for _, option in ipairs(M.getEngineOptions(vehicle)) do
         if option.isFitted then
@@ -562,8 +720,9 @@ function M.getFittedEngineUnit(vehicle)
     if fitted == nil then
         return nil
     end
+    isPowertrain = isPowertrain == true and isTransmissionInstalled(vehicle)
     local records = {}
-    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+    for _, id in ipairs(M.getSwapPartIds(vehicle, nil, isPowertrain)) do
         local part = ADS_Components.getInstalledPartSnapshot(vehicle, id)
         if part ~= nil then
             part.componentId = id
@@ -578,7 +737,7 @@ function M.getFittedEngineUnit(vehicle)
     if #records == 0 then
         return nil
     end
-    return M.getEngineIdentity(fitted), records
+    return M.getEngineIdentity(fitted, isPowertrain), records
 end
 
 -- ==========================================================
@@ -594,19 +753,39 @@ local function findOption(options, saveId)
     return nil
 end
 
---- The swap target a kit id names and the pricing reference, or nil.
-function M.getKitOption(vehicle, kitId)
+-- Save id of the option a kit id names, nil when it is no kit id.
+local function getKitSaveId(kitId)
     kitId = tostring(kitId or "")
-    if string.sub(kitId, 1, #M.KIT_ID_PREFIX) ~= M.KIT_ID_PREFIX then
-        return nil
+    for _, prefix in ipairs({M.KIT_ID_PREFIX, M.POWERTRAIN_ID_PREFIX}) do
+        if string.sub(kitId, 1, #prefix) == prefix then
+            return string.sub(kitId, #prefix + 1)
+        end
     end
-    local targets, reference = M.getSwapTargets(vehicle)
-    return findOption(targets, string.sub(kitId, #M.KIT_ID_PREFIX + 1)), reference
+    return nil
 end
 
---- The swap target an engine unit (box state) fits: its own option, or the
---- option with the same engine on the fitted transmission.
+--- The option a kit id names and the pricing reference, or nil when the
+--- vehicle does not take it.
+function M.getKitOption(vehicle, kitId)
+    local saveId = getKitSaveId(kitId)
+    if saveId == nil then
+        return nil
+    end
+    local targets, reference
+    if M.isPowertrainKit(kitId) then
+        targets, reference = M.getPowertrainOptions(vehicle)
+    else
+        targets, reference = M.getSwapTargets(vehicle)
+    end
+    return findOption(targets, saveId), reference
+end
+
+--- The option an engine unit (box state) fits: its own option, or for an
+--- engine alone the option with the same engine on the fitted transmission.
 function M.getUnitOption(vehicle, state)
+    if state.hasTransmission then
+        return findOption(M.getPowertrainOptions(vehicle), state.motorConfigSaveId)
+    end
     local targets = M.getSwapTargets(vehicle)
     local own = findOption(targets, state.motorConfigSaveId)
     if own ~= nil or (tonumber(state.engineHp) or 0) <= 0 then
@@ -620,26 +799,34 @@ function M.getUnitOption(vehicle, state)
     return nil
 end
 
---- Whether an engine unit fits the vehicle as the engine a kit id names.
+--- Whether an engine unit fits the vehicle as the unit a kit id names. An
+--- engine is no powertrain and the other way round.
 function M.isUnitForKit(vehicle, state, kitId)
-    if string.sub(tostring(kitId or ""), 1, #M.KIT_ID_PREFIX) ~= M.KIT_ID_PREFIX then
+    if getKitSaveId(kitId) == nil or M.isPowertrainKit(kitId) ~= (state.hasTransmission == true) then
         return false
     end
     local option = M.getUnitOption(vehicle, state)
-    return option ~= nil and M.getKitId(option) == kitId
+    return option ~= nil and M.getKitId(option, state.hasTransmission) == kitId
 end
 
 --- Name of the engine a kit id stands for, such as "120 C, 117 hp"; the
 --- option may have left the swap targets since it was logged.
 function M.getKitEngineName(vehicle, kitId)
-    local saveId = string.sub(tostring(kitId or ""), #M.KIT_ID_PREFIX + 1)
+    local saveId = getKitSaveId(kitId) or ""
     local option = findOption(M.getEngineOptions(vehicle), saveId)
-    return option ~= nil and M.formatEngine(M.getEngineIdentity(option).name, option.hp, option.labelHp) or saveId
+    return option ~= nil and M.getOptionText(option, M.isPowertrainKit(kitId)) or saveId
 end
 
 --- Name of the swap a kit id stands for, such as "Engine swap: 120 C, 117 hp".
 function M.getKitName(vehicle, kitId)
-    return string.format(g_i18n:getText("ads_engine_swap_kit"), M.getKitEngineName(vehicle, kitId))
+    return string.format(g_i18n:getText(M.isPowertrainKit(kitId) and "ads_powertrain_swap_kit" or "ads_engine_swap_kit"),
+        M.getKitEngineName(vehicle, kitId))
+end
+
+--- Name of the unit a kit id stands for, such as "Engine: 120 C, 117 hp".
+function M.getKitUnitName(vehicle, kitId)
+    return string.format(g_i18n:getText(M.isPowertrainKit(kitId) and "ads_powertrain_swap_unit" or "ads_engine_swap_unit"),
+        M.getKitEngineName(vehicle, kitId))
 end
 
 -- The vehicle and everything attached to it, root first, as the native
@@ -684,8 +871,9 @@ local function getVehicleSystem()
 end
 
 --- Whether the engine of the vehicle can be changed to the option configId
---- now. Returns true, or false and a reason id.
-function M.canChangeEngine(vehicle, configId)
+--- now. Returns true, or false and a reason id. withTransmission: also to an
+--- option with another transmission.
+function M.canChangeEngine(vehicle, configId, withTransmission)
     if vehicle == nil or vehicle.isDeleted then
         return false, "noVehicle"
     end
@@ -701,7 +889,7 @@ function M.canChangeEngine(vehicle, configId)
     end
     local options = M.getEngineOptions(vehicle)
     local target = options[configId]
-    if not target.isSwapTarget then
+    if not target.isSwapTarget and not withTransmission then
         local fitted = options[vehicle.configurations[M.MOTOR_CONFIG_NAME]]
         if fitted ~= nil and target.transmission == fitted.transmission then
             return false, "otherTopSpeed"
@@ -736,9 +924,9 @@ end
 --- Server: fits the engine option configId to the vehicle by reloading it
 --- (see the module header). callback(success, newVehicle, reason) runs once
 --- the reload has finished or failed; the call itself returns false and a
---- reason when the change cannot start.
-function M.changeEngine(vehicle, configId, callback)
-    local canChange, reason = M.canChangeEngine(vehicle, configId)
+--- reason when the change cannot start. withTransmission: see canChangeEngine.
+function M.changeEngine(vehicle, configId, callback, withTransmission)
+    local canChange, reason = M.canChangeEngine(vehicle, configId, withTransmission)
     if not canChange then
         return false, reason
     end
@@ -883,7 +1071,7 @@ local function applyPendingEngine(vehicle, state)
             Logging.error("ADS: The engine change of '%s' is given up until the savegame is loaded again.",
                 tostring(vehicle.configFileName))
         end
-    end)
+    end, true) -- the swap that left this option has checked its transmission
     spec.pendingEngine = saveId
     if started then
         pendingChanges[vehicle] = nil
@@ -929,6 +1117,15 @@ local function getEngineRefusal(vehicle)
     return M.getPendingEngine(vehicle) ~= nil and "engineSwapPending" or nil
 end
 
+-- A powertrain needs the room of both: gearbox parts left without an engine
+-- are taken out one by one.
+local function getRoomRefusal(vehicle, kitId)
+    if M.isPowertrainKit(kitId) and #M.getInstalledPartIds(vehicle) == 0 and isTransmissionInstalled(vehicle) then
+        return "transmissionStillInstalled"
+    end
+    return nil
+end
+
 -- The refusals above and the texts of getReloadObstacle.
 local function getVehicleRefusal(vehicle)
     local refusal = getEngineRefusal(vehicle)
@@ -964,9 +1161,9 @@ function M.getRequiredParts(vehicle, option)
     return parts
 end
 
---- Ids of every part a swap order replaces: the engine and the required parts.
+--- Ids of every part a swap order replaces: the unit and the required parts.
 function M.getReplacedPartIds(vehicle, targetId)
-    local ids = {unpack(ADS_Config.ENGINE_SWAP.PARTS)}
+    local ids = {unpack(M.getUnitPartIds(targetId))}
     local option = M.getKitOption(vehicle, targetId)
     for _, part in ipairs(option ~= nil and M.getRequiredParts(vehicle, option) or {}) do
         ids[#ids + 1] = part.targetId
@@ -1017,7 +1214,7 @@ function M.getSwapQuote(vehicle, kitId, partType, ctx)
     if modelTarget == nil or tier == nil then
         return nil, "engineSwapUnavailable"
     end
-    local partIds = M.getSwapPartIds(vehicle, option)
+    local partIds = M.getSwapPartIds(vehicle, option, M.isPowertrainKit(kitId))
     local partPrice = M.getKitPrice(modelTarget, partIds, option, reference, tier)
         * ADS_Workshop.getPartMultiplier(ctx, ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT)
     local quote = newQuote(partPrice)
@@ -1028,15 +1225,15 @@ function M.getSwapQuote(vehicle, kitId, partType, ctx)
     return quote
 end
 
--- Installs the parts of the new engine: all new, or as recorded in a used
--- unit. A part the used unit lacks is missing afterwards.
-local function installEngineParts(vehicle, option, partType, unit, defectMultiplier)
+-- Installs the parts of the new unit: all new, or as recorded in a used one.
+-- A part the used unit lacks is missing afterwards.
+local function installEngineParts(vehicle, option, isPowertrain, partType, unit, defectMultiplier)
     local records = {}
     for _, record in ipairs(unit ~= nil and unit.engineParts or {}) do
         records[record.componentId] = record
     end
     local fitted = {}
-    for _, id in ipairs(M.getSwapPartIds(vehicle, option)) do
+    for _, id in ipairs(M.getSwapPartIds(vehicle, option, isPowertrain)) do
         fitted[id] = true
         ADS_Components.setComponentPresent(vehicle, id, true)
         local record = records[id]
@@ -1061,7 +1258,7 @@ local function installEngineParts(vehicle, option, partType, unit, defectMultipl
             return false
         end
     end
-    for _, id in ipairs(M.getSwapPartIds(vehicle)) do
+    for _, id in ipairs(M.getSwapPartIds(vehicle, nil, isPowertrain)) do
         if not fitted[id] then
             ADS_Components.dismantleComponent(vehicle, id)
             ADS_Components.setComponentPresent(vehicle, id, false)
@@ -1106,8 +1303,22 @@ local function replaceRequiredPart(vehicle, workOrder, ctx, part, partType, defe
     ADS_Workshop.emit(ADS_Workshop.EVENTS.PROCEDURE_COMPLETED, ctx, vehicle, workOrder, step)
 end
 
-local function drainEngineFluids(vehicle, ctx)
-    for _, fluidKey in ipairs(ENGINE_FLUIDS) do
+local function getUnitFluids(kitId)
+    return M.isPowertrainKit(kitId) and POWERTRAIN_FLUIDS or ENGINE_FLUIDS
+end
+
+--- Whether a swap to a kit id drains the fluid (both sides).
+function M.isDrainedFluid(kitId, fluidKey)
+    for _, key in ipairs(getUnitFluids(kitId)) do
+        if key == fluidKey then
+            return true
+        end
+    end
+    return false
+end
+
+local function drainEngineFluids(vehicle, ctx, kitId)
+    for _, fluidKey in ipairs(getUnitFluids(kitId)) do
         local _, capacity, level = ADS_Consumables.getFluidRoomLiters(vehicle, fluidKey)
         if ADS_Consumables.drainFluid(vehicle, fluidKey, nil, false) then
             ADS_UsedFluids.disposeServiceFluidServer(vehicle, fluidKey, capacity * level, ctx)
@@ -1147,6 +1358,7 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
     if option == nil then
         return false
     end
+    local isPowertrain = M.isPowertrainKit(procedure.targetId)
     local unit, partCost, position
     if ADS_PlayerWorkshop.procedureUsesPhysicalPart(ctx, vehicle, procedure) then
         local tier
@@ -1161,16 +1373,16 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
 
     local oldEngine, oldParts
     if ADS_PlayerWorkshop.returnsRemovedParts(ctx, vehicle) then
-        oldEngine, oldParts = M.getFittedEngineUnit(vehicle)
+        oldEngine, oldParts = M.getFittedEngineUnit(vehicle, isPowertrain)
     end
     ADS_Maintenance.collectResolvedBreakdownIds(vehicle, procedure)
     local requiredParts = M.getRequiredParts(vehicle, option)
     local defectMultiplier = ADS_Workshop.getInstallDefectMultiplier(
         ctx, ADS_Workshop.WORK_CATEGORIES.COMPONENT_REPLACEMENT)
-    if not installEngineParts(vehicle, option, procedure.partType, unit, defectMultiplier) then
+    if not installEngineParts(vehicle, option, isPowertrain, procedure.partType, unit, defectMultiplier) then
         return false
     end
-    drainEngineFluids(vehicle, ctx)
+    drainEngineFluids(vehicle, ctx, procedure.targetId)
     if oldEngine ~= nil then
         returnOldEngine(vehicle, procedure, ctx, oldEngine, oldParts, position)
     end
@@ -1231,7 +1443,7 @@ ADS_Maintenance.registerProcedureType(SWAP_ENGINE, {
         if not isEngineMake(procedure.partType) then
             return false, "invalidPartType"
         end
-        local refusal = getVehicleRefusal(vehicle)
+        local refusal = getVehicleRefusal(vehicle) or getRoomRefusal(vehicle, procedure.targetId)
         return refusal == nil, refusal
     end,
     getRequirements = getEngineRequirements,
@@ -1252,24 +1464,26 @@ local REMOVE_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.REMOVE_ENGINE
 local INSTALL_ENGINE = ADS_Maintenance.PROCEDURE_TYPES.INSTALL_ENGINE
 
 --- The engine of the vehicle as the impact wrench works on it (both sides):
---- {kitId, name, isInstalled}, isInstalled while any of its parts is on the
---- vehicle. Nil for a vehicle without a choice of engines.
+--- {kitId, name, isInstalled, powertrainId}, isInstalled while any of its
+--- parts is on the vehicle; powertrainId is the kit id with the transmission,
+--- nil when that is no unit here. Nil for a vehicle without a choice of engines.
 function M.getHandEngine(vehicle)
     if not M.isEnabled() or not M.hasEngineOptions(vehicle) or #M.getSwapPartIds(vehicle) == 0 then
         return nil
     end
     for _, option in ipairs(M.getSwapTargets(vehicle)) do
         if option.isFitted then
-            local kitId = M.getKitId(option)
+            local kitId, powertrainId = M.getKitId(option), M.getKitId(option, true)
             return {kitId = kitId, name = M.getKitEngineName(vehicle, kitId),
-                isInstalled = #M.getInstalledPartIds(vehicle) > 0}
+                isInstalled = #M.getInstalledPartIds(vehicle) > 0,
+                powertrainId = M.getKitOption(vehicle, powertrainId) ~= nil and powertrainId or nil}
         end
     end
     return nil
 end
 
-local function hasEngineFluids(vehicle)
-    for _, fluidKey in ipairs(ENGINE_FLUIDS) do
+local function hasEngineFluids(vehicle, kitId)
+    for _, fluidKey in ipairs(getUnitFluids(kitId)) do
         local _, capacity, level = ADS_Consumables.getFluidRoomLiters(vehicle, fluidKey)
         if capacity * level >= FLUID_RESIDUE_LITERS then
             return true
@@ -1281,8 +1495,9 @@ end
 -- After the tool and part rules: nobody drains an engine in the field only to
 -- learn that the crane is missing.
 ADS_Workshop.registerRule("engineFluids", {priority = 35, check = function(ctx, vehicle, procedure)
-    if (procedure.type == REMOVE_ENGINE or procedure.type == INSTALL_ENGINE) and hasEngineFluids(vehicle) then
-        return false, "engineFluidsNotDrained"
+    if (procedure.type == REMOVE_ENGINE or procedure.type == INSTALL_ENGINE)
+        and hasEngineFluids(vehicle, procedure.targetId) then
+        return false, M.isPowertrainKit(procedure.targetId) and "powertrainFluidsNotDrained" or "engineFluidsNotDrained"
     end
     return true
 end})
@@ -1299,7 +1514,7 @@ local function getInstallQuote(vehicle, kitId, partType, ctx)
         return nil, "engineSwapUnavailable"
     end
     local quote = newQuote(0)
-    addEngineLabor(quote, vehicle, M.getSwapPartIds(vehicle, option), partType, ctx,
+    addEngineLabor(quote, vehicle, M.getSwapPartIds(vehicle, option, M.isPowertrainKit(kitId)), partType, ctx,
         ADS_PlayerWorkshop.getInstallTimeShare())
     for _, part in ipairs(M.getRequiredParts(vehicle, option)) do
         local price = ADS_PartsShop.getUnitPrice(modelTarget, part.targetId, tier, part.grade)
@@ -1321,7 +1536,7 @@ local function getRemovedEnginePosition(vehicle)
 end
 
 local function applyRemoval(vehicle, workOrder, procedure, ctx)
-    local engine, parts = M.getFittedEngineUnit(vehicle)
+    local engine, parts = M.getFittedEngineUnit(vehicle, M.isPowertrainKit(procedure.targetId))
     if engine == nil then
         return false
     end
@@ -1333,7 +1548,7 @@ local function applyRemoval(vehicle, workOrder, procedure, ctx)
     for _, part in ipairs(parts) do
         ADS_Components.dismantleComponent(vehicle, part.componentId)
     end
-    drainEngineFluids(vehicle, ctx)
+    drainEngineFluids(vehicle, ctx, procedure.targetId)
     return true
 end
 
@@ -1347,11 +1562,14 @@ ADS_Maintenance.registerProcedureType(REMOVE_ENGINE, {
             return false, "selfServiceOnly"
         end
         local engine = M.getHandEngine(vehicle)
-        if engine == nil or engine.kitId ~= procedure.targetId then
+        if engine == nil or (engine.kitId ~= procedure.targetId and engine.powertrainId ~= procedure.targetId) then
             return false, "engineSwapUnavailable"
         end
         if not engine.isInstalled then
             return false, "engineAlreadyRemoved"
+        end
+        if M.isPowertrainKit(procedure.targetId) and not isTransmissionInstalled(vehicle) then
+            return false, "transmissionAlreadyRemoved"
         end
         local refusal = getEngineRefusal(vehicle)
         if refusal ~= nil then
@@ -1365,7 +1583,8 @@ ADS_Maintenance.registerProcedureType(REMOVE_ENGINE, {
     getRequirements = getEngineRequirements,
     quote = function(vehicle, procedure, ctx)
         local quote = newQuote(0)
-        addEngineLabor(quote, vehicle, M.getInstalledPartIds(vehicle), AdvancedDamageSystem.PART_TYPES.OEM, ctx,
+        addEngineLabor(quote, vehicle,
+            M.getInstalledPartIds(vehicle, M.isPowertrainKit(procedure.targetId)), AdvancedDamageSystem.PART_TYPES.OEM, ctx,
             ADS_PlayerWorkshop.getDismantleTimeShare())
         return quote
     end,
@@ -1396,7 +1615,7 @@ ADS_Maintenance.registerProcedureType(INSTALL_ENGINE, {
         if #M.getInstalledPartIds(vehicle) > 0 then
             return false, "engineStillInstalled"
         end
-        local refusal = getVehicleRefusal(vehicle)
+        local refusal = getVehicleRefusal(vehicle) or getRoomRefusal(vehicle, procedure.targetId)
         if refusal ~= nil then
             return false, refusal
         end

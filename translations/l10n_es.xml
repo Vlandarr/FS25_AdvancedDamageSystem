@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d CV"/>
         <text name="ads_engine_swap_hp_listed" text="(indicados %d CV)"/>
         <text name="ads_engine_swap_parts" text="Piezas incluidas"/>
+        <text name="ads_powertrain_swap_name" text="Motor y transmisión"/>
+        <text name="ads_powertrain_swap_kit" text="Cambio de motor y transmisión: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Motor y transmisión: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Cambio de motor"/>
         <text name="ads_ws_engine_swap_description" text="Sustituye el motor completo.&#10;Se entrega sin aceite de motor ni refrigerante."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Cambio de motor y transmisión"/>
+        <text name="ads_ws_powertrain_swap_description" text="Sustituye el motor y la transmisión.&#10;Se entrega sin aceite de motor, refrigerante ni aceite de transmisión."/>
         <text name="ads_ws_engine_swap_required_parts" text="Este motor también necesita: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="cambio de motor"/>
         <text name="ads_ws_progress_action_remove_engine" text="desmontaje del motor"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Drena primero el aceite del motor y el refrigerante."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="El motor ya está desmontado."/>
         <text name="ads_ws_error_engineStillInstalled" text="Desmonta primero el motor instalado."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Drena primero el aceite del motor, el refrigerante y el aceite de transmisión."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="La transmisión ya está desmontada. Desmonta solo el motor."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Aún hay piezas de la transmisión instaladas. Desmóntalas primero o instala un motor sin transmisión."/>
         <text name="ads_ws_error_enginePalletRequired" text="No hay ningún palé con un motor para este vehículo cerca."/>
         <text name="ads_ws_error_invalidPartType" text="La clase de pieza seleccionada no está disponible para este trabajo."/>
         <text name="ads_spare_parts_sample" text="Muestra"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d piezas disponibles"/>
         <text name="ads_wrench_remove_engine" text="Desmontar motor"/>
         <text name="ads_wrench_install_engine" text="Instalar motor"/>
+        <text name="ads_wrench_remove_powertrain" text="Desmontar motor y transmisión"/>
+        <text name="ads_wrench_install_powertrain" text="Instalar motor y transmisión"/>
         <text name="ads_wrench_choose_engine" text="%d motores disponibles"/>
         <text name="ads_engine_start_missing_component" text="Arranque del motor bloqueado: falta %s."/>
         <text name="ads_ws_progress_action_dismantle_component" text="desmontaje de componente"/>

@@ -5355,6 +5355,16 @@ ADS_Config = {
             "intakeAirHeater",
             "engineControlUnit",
             "engineWiringHarness"
+        },
+        -- Gearbox parts that go with the engine when both change as one unit,
+        -- by transmission type (AdvancedDamageSystem.TRANSMISSION_TYPES). A
+        -- type without an entry has no such unit.
+        TRANSMISSION_PARTS = {
+            manual = {"dryClutchPack", "manualGearSet"},
+            manual_powershift = {"powershiftClutchPack", "powershiftGearSet", "transmissionHydraulicControl"},
+            powershift = {"powershiftClutchPack", "powershiftGearSet", "transmissionHydraulicControl"},
+            automatic = {"torqueConverter", "automaticGearSet", "transmissionHydraulicControl"},
+            variable = {"cvtVariator", "transmissionHydraulicControl"}
         }
     },
 
@@ -5623,7 +5633,7 @@ ADS_Config = {
             L = {width = 0.80, height = 0.60, length = 0.50, mass = 20}
         },
         -- An engine unit is a whole pallet (objects/sparePartsBox/enginePallet.xml).
-        ENGINE_PALLET = {width = 1.20, height = 1.22, length = 1.00, mass = 500},
+        ENGINE_PALLET = {width = 1.20, height = 1.22, length = 1.00, mass = 500, massWithTransmission = 900},
         -- Pose of a box in a firm grip (objects/sparePartsBox/partsBoxHand.xml), per size.
         -- The box hangs with its top at the hand; OFFSET moves it in the proxy's space [m],
         -- ROTATION turns it [deg]. Tune in game: the box must clear the leg and the camera.

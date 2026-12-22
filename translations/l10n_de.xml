@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d PS"/>
         <text name="ads_engine_swap_hp_listed" text="(angegeben %d PS)"/>
         <text name="ads_engine_swap_parts" text="Enthaltene Teile"/>
+        <text name="ads_powertrain_swap_name" text="Motor und Getriebe"/>
+        <text name="ads_powertrain_swap_kit" text="Tausch von Motor und Getriebe: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Motor und Getriebe: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Motortausch"/>
         <text name="ads_ws_engine_swap_description" text="Ersetzt den kompletten Motor.&#10;Kommt ohne Motoröl und Kühlmittel."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Tausch von Motor und Getriebe"/>
+        <text name="ads_ws_powertrain_swap_description" text="Ersetzt Motor und Getriebe.&#10;Kommt ohne Motoröl, Kühlmittel und Getriebeöl."/>
         <text name="ads_ws_engine_swap_required_parts" text="Dieser Motor braucht außerdem: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="Motortausch"/>
         <text name="ads_ws_progress_action_remove_engine" text="Motor-Ausbau"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Zuerst Motoröl und Kühlmittel ablassen."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Der Motor ist bereits ausgebaut."/>
         <text name="ads_ws_error_engineStillInstalled" text="Zuerst den eingebauten Motor ausbauen."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Zuerst Motoröl, Kühlmittel und Getriebeöl ablassen."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="Das Getriebe ist bereits ausgebaut. Den Motor allein ausbauen."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Es sind noch Getriebeteile eingebaut. Zuerst diese ausbauen oder einen Motor ohne Getriebe einbauen."/>
         <text name="ads_ws_error_enginePalletRequired" text="Keine Motorpalette für dieses Fahrzeug in der Nähe."/>
         <text name="ads_ws_error_invalidPartType" text="Die gewählte Teileklasse ist für diese Arbeit nicht verfügbar."/>
         <text name="ads_spare_parts_sample" text="Ausstellungsmuster"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d Teile verfügbar"/>
         <text name="ads_wrench_remove_engine" text="Motor ausbauen"/>
         <text name="ads_wrench_install_engine" text="Motor einbauen"/>
+        <text name="ads_wrench_remove_powertrain" text="Motor und Getriebe ausbauen"/>
+        <text name="ads_wrench_install_powertrain" text="Motor und Getriebe einbauen"/>
         <text name="ads_wrench_choose_engine" text="%d Motoren verfügbar"/>
         <text name="ads_engine_start_missing_component" text="Motorstart blockiert: %s fehlt."/>
         <text name="ads_ws_progress_action_dismantle_component" text="Bauteil-Demontage"/>

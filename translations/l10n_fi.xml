@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d hv"/>
         <text name="ads_engine_swap_hp_listed" text="(ilmoitettu %d hv)"/>
         <text name="ads_engine_swap_parts" text="Sisältyvät osat"/>
+        <text name="ads_powertrain_swap_name" text="Moottori ja vaihteisto"/>
+        <text name="ads_powertrain_swap_kit" text="Moottorin ja vaihteiston vaihto: %s"/>
+        <text name="ads_powertrain_swap_unit" text="Moottori ja vaihteisto: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="Moottorin vaihto"/>
         <text name="ads_ws_engine_swap_description" text="Vaihtaa koko moottorin.&#10;Toimitetaan ilman moottoriöljyä ja jäähdytysnestettä."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="Moottorin ja vaihteiston vaihto"/>
+        <text name="ads_ws_powertrain_swap_description" text="Vaihtaa moottorin ja vaihteiston.&#10;Toimitetaan ilman moottoriöljyä, jäähdytysnestettä ja vaihteistoöljyä."/>
         <text name="ads_ws_engine_swap_required_parts" text="Tämä moottori tarvitsee myös: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="moottorin vaihto"/>
         <text name="ads_ws_progress_action_remove_engine" text="moottorin irrotus"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="Laske moottoriöljy ja jäähdytysneste pois ensin."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="Moottori on jo irrotettu."/>
         <text name="ads_ws_error_engineStillInstalled" text="Irrota ensin asennettu moottori."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="Laske moottoriöljy, jäähdytysneste ja vaihteistoöljy pois ensin."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="Vaihteisto on jo irrotettu. Irrota pelkkä moottori."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="Vaihteiston osia on vielä asennettuna. Irrota ne ensin tai asenna moottori ilman vaihteistoa."/>
         <text name="ads_ws_error_enginePalletRequired" text="Lähellä ei ole moottorilavaa tälle ajoneuvolle."/>
         <text name="ads_ws_error_invalidPartType" text="Valittu osaluokka ei ole saatavilla tähän työhön."/>
         <text name="ads_spare_parts_sample" text="Näyte"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="%d osaa saatavilla"/>
         <text name="ads_wrench_remove_engine" text="Irrota moottori"/>
         <text name="ads_wrench_install_engine" text="Asenna moottori"/>
+        <text name="ads_wrench_remove_powertrain" text="Irrota moottori ja vaihteisto"/>
+        <text name="ads_wrench_install_powertrain" text="Asenna moottori ja vaihteisto"/>
         <text name="ads_wrench_choose_engine" text="%d moottoria saatavilla"/>
         <text name="ads_engine_start_missing_component" text="Moottorin käynnistys estetty: %s puuttuu."/>
         <text name="ads_ws_progress_action_dismantle_component" text="komponentin irrotus"/>

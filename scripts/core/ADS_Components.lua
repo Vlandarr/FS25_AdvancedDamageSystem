@@ -4719,6 +4719,18 @@ local function deserializeState(serialized, sourceVersion, tyres)
 end
 
 local function reconcileApplicableState(vehicle, loadedState)
+    if type(loadedState) == "table" and next(loadedState) ~= nil and ADS_EngineSwap ~= nil
+        and ADS_EngineSwap.getPendingEngine(vehicle) ~= nil then
+        -- The parts belong to the engine option the vehicle is about to be
+        -- reloaded with; the fitted one may stand for other parts.
+        local keptState = {}
+        for componentId, savedState in pairs(loadedState) do
+            if M.getComponentDefinition(componentId) ~= nil and type(savedState) == "table" then
+                keptState[componentId] = normalizeComponentState(componentId, savedState)
+            end
+        end
+        return keptState
+    end
     local applicableDefinitions = M.getApplicableComponents(vehicle)
     local nextState = {}
     local missingDefinitions = {}

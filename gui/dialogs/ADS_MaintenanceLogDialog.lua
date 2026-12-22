@@ -577,8 +577,7 @@ local function buildWorkRow(vehicle, entry)
         or entry.procedureType == types.INSTALL_ENGINE then
         return {
             name = entry.procedureType == types.SWAP_ENGINE and ADS_EngineSwap.getKitName(vehicle, entry.targetId)
-                or string.format(getText("ads_engine_swap_unit", "Engine: %s"),
-                    ADS_EngineSwap.getKitEngineName(vehicle, entry.targetId)),
+                or ADS_EngineSwap.getKitUnitName(vehicle, entry.targetId),
             icon = WORKSHOP_ICON_DIRECTORY .. "workshop_performance_engine_power.dds",
             workType = workTypeText,
             tierBadge = ADS_Utils.getTierBadge("component", entry.optionTwo, entry.targetId),

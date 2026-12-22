@@ -394,7 +394,8 @@ local function parseStoredItemStateXml(stateXml)
                         isUsed = xmlFile:getValue(partKey .. "#isUsed") == true,
                         isEngine = xmlFile:getValue(partKey .. "#isEngine") == true,
                         engineName = xmlFile:getValue(partKey .. "#engineName"),
-                        engineHp = tonumber(xmlFile:getValue(partKey .. "#engineHp"))
+                        engineHp = tonumber(xmlFile:getValue(partKey .. "#engineHp")),
+                        hasTransmission = xmlFile:getValue(partKey .. "#hasTransmission") == true
                     }
                 end
 
@@ -428,7 +429,8 @@ local function parseStoredItemStateXml(stateXml)
             isUsed = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "isUsed") == "true",
             isEngine = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "isEngine") == "true",
             engineName = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "engineName"),
-            engineHp = tonumber(getObjectXmlAttribute(stateXml, "adsSparePartsBox", "engineHp"))
+            engineHp = tonumber(getObjectXmlAttribute(stateXml, "adsSparePartsBox", "engineHp")),
+            hasTransmission = getObjectXmlAttribute(stateXml, "adsSparePartsBox", "hasTransmission") == "true"
         }
     end
     local remainingCount = getObjectXmlAttribute(stateXml, "adsConsumablePack", "remainingCount")
@@ -1502,7 +1504,7 @@ local function buildStorageEntry(storageObject, placeable, category, referencePl
             and part.componentId ~= nil and ADS_Components.getComponentDefinition(part.componentId) or nil
         local partName = def ~= nil and def.name ~= nil and getTextSafe(def.name, baseName) or baseName
         if part.isEngine and ADS_EngineSwap ~= nil then
-            partName = ADS_EngineSwap.getUnitName(part.engineName, part.engineHp)
+            partName = ADS_EngineSwap.getUnitName(part.engineName, part.engineHp, part.hasTransmission)
         end
         entry.iconFilename = resolvePartIcon(subpath, part.componentId)
         local vehicleLabel = part.vehicleName or ""

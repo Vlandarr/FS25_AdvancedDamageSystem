@@ -195,8 +195,13 @@
         <text name="ads_engine_swap_hp" text="%d마력"/>
         <text name="ads_engine_swap_hp_listed" text="(표기 %d마력)"/>
         <text name="ads_engine_swap_parts" text="포함 부품"/>
+        <text name="ads_powertrain_swap_name" text="엔진 및 변속기"/>
+        <text name="ads_powertrain_swap_kit" text="엔진 및 변속기 교체: %s"/>
+        <text name="ads_powertrain_swap_unit" text="엔진 및 변속기: %s"/>
         <text name="ads_ws_additional_section_engine_swap" text="엔진 교체"/>
         <text name="ads_ws_engine_swap_description" text="엔진 전체를 교체합니다.&#10;엔진 오일과 냉각수 없이 제공됩니다."/>
+        <text name="ads_ws_additional_section_powertrain_swap" text="엔진 및 변속기 교체"/>
+        <text name="ads_ws_powertrain_swap_description" text="엔진과 변속기를 교체합니다.&#10;엔진 오일, 냉각수, 변속기 오일 없이 제공됩니다."/>
         <text name="ads_ws_engine_swap_required_parts" text="이 엔진에 추가로 필요한 부품: %s"/>
         <text name="ads_ws_progress_action_swap_engine" text="엔진 교체"/>
         <text name="ads_ws_progress_action_remove_engine" text="엔진 탈거"/>
@@ -210,6 +215,9 @@
         <text name="ads_ws_error_engineFluidsNotDrained" text="먼저 엔진 오일과 냉각수를 배출하세요."/>
         <text name="ads_ws_error_engineAlreadyRemoved" text="엔진이 이미 탈거되었습니다."/>
         <text name="ads_ws_error_engineStillInstalled" text="먼저 장착된 엔진을 탈거하세요."/>
+        <text name="ads_ws_error_powertrainFluidsNotDrained" text="먼저 엔진 오일, 냉각수, 변속기 오일을 배출하세요."/>
+        <text name="ads_ws_error_transmissionAlreadyRemoved" text="변속기가 이미 탈거되었습니다. 엔진만 탈거하세요."/>
+        <text name="ads_ws_error_transmissionStillInstalled" text="변속기 부품이 아직 장착되어 있습니다. 먼저 탈거하거나 변속기 없는 엔진을 장착하세요."/>
         <text name="ads_ws_error_enginePalletRequired" text="근처에 이 차량에 맞는 엔진 팔레트가 없습니다."/>
         <text name="ads_ws_error_invalidPartType" text="선택한 부품 등급은 이 작업에 사용할 수 없습니다."/>
         <text name="ads_spare_parts_sample" text="견본"/>
@@ -3430,6 +3438,8 @@
         <text name="ads_wrench_choose_part" text="사용 가능한 부품: %d개"/>
         <text name="ads_wrench_remove_engine" text="엔진 탈거"/>
         <text name="ads_wrench_install_engine" text="엔진 장착"/>
+        <text name="ads_wrench_remove_powertrain" text="엔진 및 변속기 탈거"/>
+        <text name="ads_wrench_install_powertrain" text="엔진 및 변속기 장착"/>
         <text name="ads_wrench_choose_engine" text="사용 가능한 엔진: %d개"/>
         <text name="ads_engine_start_missing_component" text="엔진 시동이 차단됨: %s 없음."/>
         <text name="ads_ws_progress_action_dismantle_component" text="부품 분해"/>
