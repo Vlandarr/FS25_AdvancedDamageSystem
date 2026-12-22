@@ -64,7 +64,8 @@
 -- is the kit price, the replacement labor of every part and the parts the
 -- vehicle needs in a larger size for that engine (getRequiredParts). When it
 -- completes, on the vehicle as it is:
---   1. the old engine leaves as one used unit with its parts' records;
+--   1. the old engine leaves as one used unit with its parts' records, to
+--      where the workshop's removed parts go (a dealer keeps it);
 --   2. the parts of the new engine are installed, engine oil and coolant are
 --      drained (a new engine comes empty);
 --   3. the required parts are replaced, each with its own log entry;
@@ -1096,7 +1097,10 @@ local function applySwap(vehicle, workOrder, procedure, ctx)
         position = {getWorldTranslation(box.rootNode)}
     end
 
-    local oldEngine, oldParts = M.getFittedEngineUnit(vehicle)
+    local oldEngine, oldParts
+    if ADS_PlayerWorkshop.returnsRemovedParts(ctx, vehicle) then
+        oldEngine, oldParts = M.getFittedEngineUnit(vehicle)
+    end
     ADS_Maintenance.collectResolvedBreakdownIds(vehicle, procedure)
     local requiredParts = M.getRequiredParts(vehicle, option)
     local defectMultiplier = ADS_Workshop.getInstallDefectMultiplier(

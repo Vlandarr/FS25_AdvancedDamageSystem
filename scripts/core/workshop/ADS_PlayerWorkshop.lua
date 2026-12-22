@@ -1695,12 +1695,18 @@ function M.getProcedurePartState(vehicle, workOrder, procedure)
     return state, state ~= nil and state.tier or nil, partCost
 end
 
+--- Whether the farm gets the old part of a replacement: from its own work and
+--- its own staff. A dealer or mobile workshop keeps it.
+function M.returnsRemovedParts(ctx, vehicle)
+    return M.usesPhysicalParts(ctx, vehicle)
+        or (ctx ~= nil and ADS_OwnWorkshop ~= nil and ADS_OwnWorkshop.isStaffType(ctx.type))
+end
+
 --- Snapshot immediately before a replacement, while the installed state
 --- still belongs to the old part. A failed replacement produces no item.
 function M.getRemovedProcedurePart(ctx, vehicle, workOrder, procedure)
     local ownStaff = ctx ~= nil and ADS_OwnWorkshop ~= nil and ADS_OwnWorkshop.isStaffType(ctx.type)
-    if vehicle == nil or not vehicle.isServer
-        or (not M.usesPhysicalParts(ctx, vehicle) and not ownStaff) then
+    if vehicle == nil or not vehicle.isServer or not M.returnsRemovedParts(ctx, vehicle) then
         return nil
     end
     local types = ADS_Maintenance.PROCEDURE_TYPES

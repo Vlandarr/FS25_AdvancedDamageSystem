@@ -336,11 +336,7 @@ equal(spec.activeBreakdowns.RADIATOR_FAILURE ~= nil, true, "other faults stay")
 equal(vehicle.fluids.motorOil, 0, "new engine has no oil")
 equal(vehicle.fluids.coolant, 0, "nor coolant")
 near(disposed.motorOil, 5, "old oil is disposed of")
-equal(#spawned, 1, "the old engine comes back from the dealer")
-equal(spawned[1].engine.saveId, "2", "it is the old engine")
-equal(spawned[1].options.isUsed, true, "as a used unit")
-equal(#spawned[1].parts, #ENGINE_IDS, "with its parts")
-near(spawned[1].parts[1].resource, 0.4, "in their old condition")
+equal(#spawned, 0, "the dealer keeps the old engine, as any replaced part")
 equal(spec.pendingEngine, "3", "the engine option waits for the reload")
 equal(spec.hydraulicHp, 100, "the pump keeps the power it was built for")
 equal(spec.components.mainHydraulicPump.resource, 0.4, "and stays")
@@ -509,11 +505,25 @@ equal(same.spec_AdvancedDamageSystem.pendingEngine, nil, "the same engine needs 
 equal(same.spec_AdvancedDamageSystem.hydraulicHp, nil, "and changes no power")
 equal(same.spec_AdvancedDamageSystem.components.injectorSet.resource, 1, "its parts are new")
 
+-- An own workshop that buys the kit returns the old engine.
+P.canBuyMissingParts = function() return true end
+spawned = {}
+local bought = newVehicle(2)
+local kit = swap("3")
+ADS_Utils.getDropPositionBesideVehicle = function() return 1, 2, 3 end
+equal(handler.apply(bought, {id = 1, procedures = {kit}}, kit, ctx, bought), true, "the kit is installed")
+equal(#spawned, 1, "the old engine comes back")
+equal(spawned[1].engine.saveId, "2", "it is the old engine")
+equal(spawned[1].options.isUsed, true, "as a used unit")
+equal(#spawned[1].parts, #ENGINE_IDS, "with its parts")
+near(spawned[1].parts[1].resource, 0.4, "in their old condition")
+
 -- A storekeeper who sells removed parts sells the engine too.
 local sold
 ADS_OwnWorkshop.sellRemovedPartServer = function(_, _, _, removed) sold = removed; return true end
 spawned = {}
-runOrder(newVehicle(2), TYPES.DEALER, {swap("3")})
+kit, bought = swap("3"), newVehicle(2)
+equal(handler.apply(bought, {id = 1, procedures = {kit}}, kit, ctx, bought), true, "the kit is installed again")
 equal(#sold.engineParts, #ENGINE_IDS, "the whole engine is sold")
 near(sold.state.resource, 0.4, "at its mean condition")
 equal(#spawned, 0, "and not returned")
