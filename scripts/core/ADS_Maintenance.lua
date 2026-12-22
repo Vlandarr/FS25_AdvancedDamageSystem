@@ -3454,7 +3454,7 @@ function M.getFittedComponentIds(procedureType, targetId)
 end
 
 -- A tuning order may replace the same drive listed in the repair tab, an
--- engine swap also replaces the parts the vehicle needs in another size.
+-- engine swap also replaces the parts that are too small for the engine.
 local function getComponentWorkTargets(vehicle, procedure)
     if procedure.type == M.PROCEDURE_TYPES.ADDITIONAL_WORK then
         local work = M.getAdditionalWorkDefinition(procedure.targetId)

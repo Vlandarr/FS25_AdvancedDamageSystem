@@ -52,6 +52,7 @@ local HARVEST_INSPECTION_COMPONENTS = {
 -- Selected crop-hopper tip animations and confirmed stoppage monitors are derived
 -- here as well; no extra persistent or networked fields describe this hardware.
 M.GRADED_CONSUMABLES = {"airFilter", "battery"}
+local GRADE_SIZES = {S = 1, M = 2, L = 3}
 
 -- Calibrated against manufacturer service/refill data across compact and row-crop
 -- tractors, articulated/track tractors, combines, trucks, telehandlers and wheel
@@ -2051,15 +2052,17 @@ function M.getConsumableGrade(vehicle, consumableKey)
         or getDefaultConsumableGrade()
 end
 
---- Size grade the consumable would have with an engine of this power: the
---- present grade unless the engine power decides it.
-function M.getConsumableGradeAtPower(vehicle, consumableKey, horsepower)
+--- Size grade an engine of this power needs when the present part is too
+--- small for it, else nil. A larger part than needed serves a small engine.
+function M.getLargerConsumableGrade(vehicle, consumableKey, horsepower)
     local profile = getProfile(vehicle)
     local sources = profile ~= nil and profile.consumableGradeSources or nil
-    if horsepower ~= nil and sources ~= nil and sources[consumableKey] == "tractorPower" then
-        return resolveTractorGradeByPower(horsepower, getConsumableGradeConfig())
+    if horsepower == nil or sources == nil or sources[consumableKey] ~= "tractorPower" then
+        return nil
     end
-    return M.getConsumableGrade(vehicle, consumableKey)
+    local grade = resolveTractorGradeByPower(horsepower, getConsumableGradeConfig())
+    local size = GRADE_SIZES[M.getConsumableGrade(vehicle, consumableKey)] or 0
+    return GRADE_SIZES[grade] > size and grade or nil
 end
 
 function M.isGradedConsumable(consumableKey)

@@ -62,7 +62,7 @@
 -- Swap order: the SWAP_ENGINE procedure of a workshop order (dealer, or an
 -- own workshop with the crane) fits a kit or a unit from storage. Its price
 -- is the kit price, the replacement labor of every part and the parts the
--- vehicle needs in another size for that engine (getRequiredParts). When it
+-- vehicle needs in a larger size for that engine (getRequiredParts). When it
 -- completes, on the vehicle as it is:
 --   1. the old engine leaves as one used unit with its parts' records;
 --   2. the parts of the new engine are installed, engine oil and coolant are
@@ -78,7 +78,7 @@
 -- What follows the power of the new engine: the oil capacities, at no cost
 -- (levels are shares of the capacity, so the gearbox and hydraulic oil keep
 -- their fill, quality and condition), and the size grades of air filter and
--- battery, which are replaced when the grade changes. The hydraulic pump and
+-- battery, which are replaced when they are too small. The hydraulic pump and
 -- the steering stay as built (spec.hydraulicHp) until an engine needs another
 -- type of pump (ADS_Hydraulic.needsLargerPump), which is then replaced too.
 --
@@ -902,8 +902,7 @@ local function getVehicleRefusal(vehicle)
     return nil
 end
 
---- Parts outside the engine unit that the vehicle needs in another size for
---- the engine option: {type, targetId, grade} with the procedure type that
+--- Parts outside the engine unit that are too small for the engine option: {type, targetId, grade} with the procedure type that
 --- replaces the part.
 function M.getRequiredParts(vehicle, option)
     local parts = {}
@@ -912,9 +911,8 @@ function M.getRequiredParts(vehicle, option)
     end
     local types = ADS_Maintenance.PROCEDURE_TYPES
     for _, id in ipairs(ADS_VehicleProfile.GRADED_CONSUMABLES) do
-        local grade = ADS_VehicleProfile.getConsumableGradeAtPower(vehicle, id, option.hp)
-        if ADS_Consumables.isConsumableApplicable(vehicle, id)
-            and grade ~= ADS_VehicleProfile.getConsumableGrade(vehicle, id) then
+        local grade = ADS_VehicleProfile.getLargerConsumableGrade(vehicle, id, option.hp)
+        if grade ~= nil and ADS_Consumables.isConsumableApplicable(vehicle, id) then
             parts[#parts + 1] = {type = types.REPLACE_CONSUMABLE, targetId = id, grade = grade}
         end
     end

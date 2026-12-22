@@ -114,8 +114,8 @@ local grades = {battery = "S", airFilter = "S"}
 ADS_VehicleProfile = {
     GRADED_CONSUMABLES = {"airFilter", "battery"},
     getConsumableGrade = function(_, key) return grades[key] end,
-    getConsumableGradeAtPower = function(_, key, horsepower)
-        return key == "battery" and horsepower >= 150 and "M" or grades[key]
+    getLargerConsumableGrade = function(_, key, horsepower)
+        return key == "battery" and horsepower >= 150 and "M" or nil
     end,
     getBrandReliability = function() return 1, 1 end,
     getHasTurbochargerAtPower = function(_, horsepower) return horsepower ~= nil and horsepower >= 110 end
