@@ -1858,14 +1858,10 @@ function M.settleShopFocus(screen)
     local focused = FocusManager:getFocusedElement()
     local onScrollBar = focused ~= nil and SliderElement ~= nil and focused.isa ~= nil and focused:isa(SliderElement)
     if focused ~= nil and not onScrollBar and focused:getIsFocused() and focused:canReceiveFocus() then
-        Logging.info("ADS: Shop focus starts on '%s'", tostring(focused.typeName or focused.id))
         return true
     end
     local option = findFirstUsableOption(screen)
-    local moved = option ~= nil and FocusManager:setFocus(option) == true
-    Logging.info("ADS: Shop focus started on '%s', usable option found: %s, moved: %s",
-        tostring(focused ~= nil and (focused.typeName or focused.id) or nil), tostring(option ~= nil), tostring(moved))
-    return moved
+    return option ~= nil and FocusManager:setFocus(option) == true
 end
 
 local function trySettleShopFocus(screen)
