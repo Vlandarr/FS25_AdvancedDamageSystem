@@ -8,6 +8,27 @@ Logging = { error = function() end, warning = function() end, info = function() 
 Utils = {
     overwrittenFunction = function(oldFunc, newFunc)
         return function(self, ...) return newFunc(self, oldFunc, ...) end
+    end,
+    appendedFunction = function(oldFunc, newFunc)
+        return function(...) oldFunc(...); newFunc(...) end
+    end
+}
+-- Focus rules as in the game's FocusManager and MultiTextOptionElement.
+MultiTextOptionElement, SliderElement = {}, {}
+local function makeElement(class, name, texts)
+    return {
+        typeName = name, texts = texts, elements = {},
+        isa = function(_, other) return other == class end,
+        canReceiveFocus = function(self) return self.texts == nil or #self.texts > 1 end,
+        getIsFocused = function(self) return FocusManager.focused == self end
+    }
+end
+FocusManager = {
+    getFocusedElement = function(self) return self.focused end,
+    setFocus = function(self, element)
+        if not element:canReceiveFocus() then return false end
+        self.focused = element
+        return true
     end
 }
 -- The game's configure screen builds one row per configuration in each set.
@@ -22,7 +43,9 @@ ShopConfigScreen = {
             } }
         }
         return "built"
-    end
+    end,
+    setStoreItem = function() end,
+    onFinishedLoading = function() end
 }
 local appliedConfigurations = nil
 ChangeVehicleConfigEvent = {
@@ -303,14 +326,49 @@ local owned = makeVehicle("owned")
 owned.configurations.motor = 2
 local screen = {}
 equal(ShopConfigScreen.processStoreItemConfigurations(screen, storeItem, owned), "built", "native result kept")
-local motorRow = screen.configSelection.options[1][2]
+local lockedRows = screen.configSelection.options[1]
+local motorRow = lockedRows[#lockedRows]
+equal(motorRow.name, "motor", "locked engine row is the last row")
 equal(#motorRow.options, 1, "owned engine row cut to one option")
 equal(motorRow.options[1].index, 2, "fitted option shown")
 equal(motorRow.texts[1], "100", "fitted option text kept")
 equal(motorRow.prices[1], 3500, "fitted option price kept")
-equal(motorRow.isDisabled, nil, "engine row stays focusable for controllers")
+equal(motorRow.isDisabled, nil, "engine row not disabled")
 equal(screen.configurations.motor, 2, "selection follows the fitted engine")
 equal(#screen.configSelection.options[1][1].options, 2, "other rows untouched")
+
+local firstRowScreen = { configSelection = { options = { {
+    { name = "motor", options = { { index = 1 }, { index = 2 } } },
+    { name = "baseColor", options = { { index = 1 }, { index = 2 } } },
+    { name = "wheel", options = { { index = 1 }, { index = 2 } } }
+} } } }
+equal(M.lockShopEngineRows(firstRowScreen, owned), 1, "one engine row locked")
+local movedRows = firstRowScreen.configSelection.options[1]
+equal(#movedRows, 3, "no row lost")
+equal(movedRows[1].name, "baseColor", "screen starts on the next row")
+equal(movedRows[2].name, "wheel", "row order kept")
+equal(movedRows[3].name, "motor", "engine row below the others")
+
+local slider = makeElement(SliderElement, "slider")
+local single = makeElement(MultiTextOptionElement, "engine", { "100" })
+local usable = makeElement(MultiTextOptionElement, "color", { "red", "blue" })
+local other = makeElement(MultiTextOptionElement, "wheel", { "a", "b" })
+local focusScreen = { name = "shop", elements = { slider, { elements = { single, usable, other } } } }
+FocusManager.currentGui, FocusManager.focused = "menu", slider
+ShopConfigScreen.setStoreItem(focusScreen, storeItem, owned)
+equal(FocusManager.focused, slider, "waits until the screen is the open GUI")
+FocusManager.currentGui = "shop"
+ShopConfigScreen.onFinishedLoading(focusScreen)
+equal(FocusManager.focused, usable, "focus leaves the scroll bar for the first usable option")
+FocusManager.focused = slider
+ShopConfigScreen.onFinishedLoading(focusScreen)
+equal(FocusManager.focused, slider, "later preview reloads leave the focus alone")
+FocusManager.focused = other
+ShopConfigScreen.setStoreItem(focusScreen, storeItem, owned)
+equal(FocusManager.focused, other, "a usable start focus is kept")
+FocusManager.focused = slider
+ShopConfigScreen.setStoreItem(focusScreen, storeItem, nil)
+equal(FocusManager.focused, slider, "new purchase focus untouched")
 
 local newScreen = {}
 ShopConfigScreen.processStoreItemConfigurations(newScreen, storeItem, nil)

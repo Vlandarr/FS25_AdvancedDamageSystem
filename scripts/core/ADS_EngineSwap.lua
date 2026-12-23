@@ -39,10 +39,13 @@
 --
 -- Shop lock: engine options are chosen only on the new-purchase store page.
 -- When the shop customizes an owned vehicle (new or used alike), its engine
--- row offers only the fitted option. The row stays enabled: a disabled row
--- traps the controller focus when it is the first row of the screen, and the server keeps the fitted
--- motor in any configuration change it receives, so the engine of an owned
--- vehicle changes only through an engine swap.
+-- row offers only the fitted option and moves below the other rows: a row
+-- with a single option may refuse the controller focus
+-- (MultiTextOptionElement:canReceiveFocus), and as the first row it would
+-- leave the focus on the scroll bar. If the focus still starts there, it
+-- moves to the first usable option once per opened vehicle. The server keeps
+-- the fitted motor in any configuration change it receives, so the engine of
+-- an owned vehicle changes only through an engine swap.
 --
 -- Prototype stage: ads_engineChange (ADS_ConsoleCommands) drives the change.
 -- Kit pricing, the engine box and the swap procedure build on this module.
@@ -490,10 +493,8 @@ local function isOwnedEngineLocked()
 end
 
 -- One engine row cut to the fitted option, so it offers no other engine.
--- It is not disabled: the screen focuses its first row, and a controller
--- cannot leave a disabled one. Per-option lists
--- (texts, prices, icons) keep only the fitted entry. Nil when the fitted
--- option is not among the row's options.
+-- Per-option lists (texts, prices, icons) keep only the fitted entry. Nil
+-- when the fitted option is not among the row's options.
 local function lockEngineRow(row, fittedIndex)
     local items = row.options
     local count = #items
@@ -521,8 +522,8 @@ local function lockEngineRow(row, fittedIndex)
 end
 
 --- Offers only an owned vehicle's fitted engine on the shop's configuration
---- rows; returns how many rows were locked. The rows are the screen's
---- configSelection.options sets, as the game builds them.
+--- rows, below the other rows; returns how many rows were locked. The rows
+--- are the screen's configSelection.options sets, as the game builds them.
 function M.lockShopEngineRows(screen, vehicle)
     local fittedIndex = vehicle ~= nil and vehicle.configurations ~= nil
         and vehicle.configurations[M.MOTOR_CONFIG_NAME] or nil
@@ -533,14 +534,20 @@ function M.lockShopEngineRows(screen, vehicle)
     local lockedCount = 0
     for _, rows in pairs(selection.options) do
         if type(rows) == "table" then
-            for i, row in ipairs(rows) do
+            local lockedRows = {}
+            for i = #rows, 1, -1 do
+                local row = rows[i]
                 if type(row) == "table" and row.name == M.MOTOR_CONFIG_NAME and type(row.options) == "table" then
                     local locked = lockEngineRow(row, fittedIndex)
                     if locked ~= nil then
-                        rows[i] = locked
-                        lockedCount = lockedCount + 1
+                        table.remove(rows, i)
+                        table.insert(lockedRows, 1, locked)
                     end
                 end
+            end
+            for _, locked in ipairs(lockedRows) do
+                rows[#rows + 1] = locked
+                lockedCount = lockedCount + 1
             end
         end
     end
@@ -561,6 +568,62 @@ local function processStoreItemConfigurations(screen, superFunc, storeItem, vehi
         end
     end
     return result
+end
+
+local function isUsableOption(element)
+    return MultiTextOptionElement ~= nil and element.isa ~= nil and element:isa(MultiTextOptionElement)
+        and element:canReceiveFocus()
+end
+
+local function findFirstUsableOption(element)
+    for _, child in ipairs(element.elements or {}) do
+        if isUsableOption(child) then
+            return child
+        end
+        local found = findFirstUsableOption(child)
+        if found ~= nil then
+            return found
+        end
+    end
+    return nil
+end
+
+--- Moves the focus from the scroll bar (or from nowhere) to the first usable
+--- option. Returns true when the start focus is settled, false to try again
+--- later: the screen is not the open GUI yet or has no usable option.
+function M.settleShopFocus(screen)
+    if FocusManager == nil or FocusManager.currentGui ~= screen.name then
+        return false
+    end
+    local focused = FocusManager:getFocusedElement()
+    local onScrollBar = focused ~= nil and SliderElement ~= nil and focused.isa ~= nil and focused:isa(SliderElement)
+    if focused ~= nil and not onScrollBar and focused:getIsFocused() and focused:canReceiveFocus() then
+        Logging.info("ADS: Shop focus starts on '%s'", tostring(focused.typeName or focused.id))
+        return true
+    end
+    local option = findFirstUsableOption(screen)
+    local moved = option ~= nil and FocusManager:setFocus(option) == true
+    Logging.info("ADS: Shop focus started on '%s', usable option found: %s, moved: %s",
+        tostring(focused ~= nil and (focused.typeName or focused.id) or nil), tostring(option ~= nil), tostring(moved))
+    return moved
+end
+
+local function trySettleShopFocus(screen)
+    if not screen.adsShopFocusPending then
+        return
+    end
+    local ok, settled = pcall(M.settleShopFocus, screen)
+    if not ok then
+        Logging.warning("ADS: Could not check the shop focus: %s", tostring(settled))
+    end
+    if not ok or settled then
+        screen.adsShopFocusPending = false
+    end
+end
+
+local function afterSetStoreItem(screen, storeItem, vehicle)
+    screen.adsShopFocusPending = vehicle ~= nil and isOwnedEngineLocked()
+    trySettleShopFocus(screen)
 end
 
 --- Keeps the fitted motor in a configuration change of an owned vehicle;
@@ -599,6 +662,16 @@ function M.installShopLock()
     if ShopConfigScreen ~= nil and ShopConfigScreen.processStoreItemConfigurations ~= nil then
         ShopConfigScreen.processStoreItemConfigurations = Utils.overwrittenFunction(
             ShopConfigScreen.processStoreItemConfigurations, processStoreItemConfigurations)
+    end
+    if ShopConfigScreen ~= nil and Utils.appendedFunction ~= nil then
+        if ShopConfigScreen.setStoreItem ~= nil then
+            ShopConfigScreen.setStoreItem = Utils.appendedFunction(ShopConfigScreen.setStoreItem, afterSetStoreItem)
+        end
+        -- The preview vehicle loads asynchronously, with the screen open.
+        if ShopConfigScreen.onFinishedLoading ~= nil then
+            ShopConfigScreen.onFinishedLoading = Utils.appendedFunction(
+                ShopConfigScreen.onFinishedLoading, trySettleShopFocus)
+        end
     end
     if ChangeVehicleConfigEvent ~= nil and ChangeVehicleConfigEvent.run ~= nil then
         ChangeVehicleConfigEvent.run = Utils.overwrittenFunction(
