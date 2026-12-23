@@ -165,11 +165,8 @@ local POWERTRAIN_RESET_WORKS = {"engineFactoryFirmware", "transmissionFactoryRes
 -- Old parts that a new engine replaces lie this far (m) apart.
 local REPLACED_PART_SPACING = 0.6
 local REPLACED_PART_DROP_HEIGHT = 0.15
--- A pending engine change is tried again after this time; a change that
--- failed to load waits longer and is given up after MAX_LOAD_FAILURES until
--- the savegame is loaded again.
-local PENDING_RETRY_MS = 1000
-local PENDING_FAILURE_RETRY_MS = 60000
+-- A pending engine change that failed to load this often is given up until the
+-- savegame is loaded again.
 local MAX_LOAD_FAILURES = 3
 
 -- ==========================================================
@@ -1084,7 +1081,7 @@ end
 local function applyPendingEngine(vehicle, state)
     local spec = vehicle.spec_AdvancedDamageSystem
     local saveId = spec.pendingEngine
-    state.delay = PENDING_RETRY_MS
+    state.delay = getConfig().PENDING_RETRY_DELAY
     if ADS_Maintenance.isUnderService(vehicle) then
         return
     end
@@ -1105,7 +1102,7 @@ local function applyPendingEngine(vehicle, state)
             return
         end
         state.failures = state.failures + 1
-        state.delay = PENDING_FAILURE_RETRY_MS
+        state.delay = getConfig().PENDING_FAILURE_RETRY_DELAY
         if state.failures < MAX_LOAD_FAILURES then
             pendingChanges[vehicle] = state
         else

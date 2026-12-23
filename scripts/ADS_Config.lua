@@ -5342,6 +5342,10 @@ ADS_Config = {
         -- HP_RATE per hp above the reference engine (ADS_EngineSwap.getKitPrice).
         PARTS_DISCOUNT = 0.9,
         HP_RATE = 400,
+        -- Time (ms) until an engine change that is still waiting for its
+        -- vehicle reload is tried again, and until one that failed to load is.
+        PENDING_RETRY_DELAY = 1000,
+        PENDING_FAILURE_RETRY_DELAY = 60000,
         -- Parts of the engine unit, where the vehicle has them. Alternator and
         -- cooling stay on the vehicle.
         PARTS = {
