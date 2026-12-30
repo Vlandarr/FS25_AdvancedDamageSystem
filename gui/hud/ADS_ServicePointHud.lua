@@ -7,6 +7,8 @@
 -- action and Cancel work stay together below the bolts or repair points.
 -- Periodic look checks select a vehicle by its body or projected service points and
 -- retain it within its body range. Applicable points share that range for display.
+-- A registered service assembly (ADS_ServicePoints) chooses among its targets when
+-- its body is hit. An open wheel or mode and a running action keep their target.
 -- Captive drain hoses can be taken from a header through its own or its carrier's wheel.
 -- A mounted front loader shares the tractor's grease selection and wrench inspection.
 -- Its markers, scan progress and readings belong to the actual attachment.
@@ -994,12 +996,19 @@ end
 local function getLookObject(player, distance)
     local x, y, z, dx, dy, dz = player:getLookRay()
     if x == nil then return nil end
-    local node = RaycastUtil.raycastClosest(x, y, z, dx, dy, dz, distance, getSolidMask())
+    local hitNode, hitX, hitY, hitZ = RaycastUtil.raycastClosest(x, y, z, dx, dy, dz, distance, getSolidMask())
+    local node = hitNode
     while node ~= nil and node ~= 0 do
         local object = g_currentMission:getNodeObject(node)
-        if object ~= nil then return object end
+        if object ~= nil then return object, hitNode, hitX, hitY, hitZ end
         node = getParent(node)
     end
+end
+
+-- The vehicle whose body encloses a target of a registered service assembly.
+function probe.getAssemblyHost(object)
+    return ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceAssemblyHost ~= nil
+        and ADS_ServicePoints.getServiceAssemblyHost(object) or nil
 end
 
 function probe:hit(actor)
@@ -1012,7 +1021,8 @@ function probe:hit(actor)
         local object = g_currentMission:getNodeObject(node)
         local tractor = self.tractor
         if node == self.vehicle.rootNode or object == self.vehicle
-            or (tractor ~= nil and (node == tractor.rootNode or object == tractor)) then
+            or (tractor ~= nil and (node == tractor.rootNode or object == tractor))
+            or (self.host ~= nil and probe.getAssemblyHost(object) == self.host) then
             return true
         end
         if self.vehicle.components ~= nil then
@@ -1031,11 +1041,12 @@ local function isOccluded(vehicle, cx, cy, cz, x, y, z, exterior, mask, tractor,
     local length = math.sqrt(dx * dx + dy * dy + dz * dz)
     if length < 0.01 then return false end
     probe.vehicle, probe.tractor, probe.blocked = not exterior and vehicle or nil, tractor, false
+    probe.host = probe.getAssemblyHost(probe.vehicle)
     -- A panel marker is slightly inset. Stop just before the point so the
     -- supporting panel does not hide it, while tyres and other panels still can.
     local rayLength = onBodyPanel and math.max(0, length - 0.06) or length
     raycastAll(cx, cy, cz, dx / length, dy / length, dz / length, rayLength, "hit", probe, mask or getSolidMask(), false, true)
-    probe.vehicle, probe.tractor = nil, nil
+    probe.vehicle, probe.tractor, probe.host = nil, nil, nil
     return probe.blocked
 end
 
@@ -1079,7 +1090,9 @@ end
 function pointLook.select(look, player, camera, canUse, getAim, aimRadius, keepDistance, lookDistance, getGroup)
     local config = ADS_Config.SERVICE_POINTS
     local px, py, pz = getWorldTranslation(player.rootNode)
-    local direct = getLookObject(player, lookDistance or config.DISPLAY_DISTANCE)
+    local direct, node, hitX, hitY, hitZ = getLookObject(player, lookDistance or config.DISPLAY_DISTANCE)
+    local isAssembly = false
+    if look.resolve ~= nil then direct, isAssembly = look.resolve(direct, player, node, hitX, hitY, hitZ) end
     if direct ~= nil and not direct.isDeleted and not direct.isDeleting and direct.rootNode ~= nil and direct.rootNode ~= 0
         and (lookDistance == nil or pointLook.isNearby(direct, px, py, pz, config.DISPLAY_DISTANCE))
         and canUse(direct, player) then
@@ -1088,7 +1101,10 @@ function pointLook.select(look, player, camera, canUse, getAim, aimRadius, keepD
         return direct
     end
 
+    -- A target that cannot be used does not hand the look to another one in its body.
+    local refusedHost = isAssembly and probe.getAssemblyHost(direct) or nil
     local current = look.target
+    if refusedHost ~= nil and probe.getAssemblyHost(current) == refusedHost then current = nil end
     if current ~= nil and getGroup ~= nil then current = getGroup(current, player) end
     if not pointLook.isNearby(current, px, py, pz, keepDistance or config.DISPLAY_DISTANCE)
         or not canUse(current, player) then
@@ -1106,6 +1122,7 @@ function pointLook.select(look, player, camera, canUse, getAim, aimRadius, keepD
     for _, candidate in pairs(vehicleSystem ~= nil and vehicleSystem.vehicles or {}) do
         if getGroup ~= nil then candidate = getGroup(candidate, player) end
         if candidate ~= current and (nearbyFilter == nil or nearbyFilter(candidate))
+            and (refusedHost == nil or probe.getAssemblyHost(candidate) ~= refusedHost)
             and pointLook.isNearby(candidate, px, py, pz, config.DISPLAY_DISTANCE)
             and canUse(candidate, player) then
             local aim = getAim(candidate, player, camera, bestAim)
@@ -1376,8 +1393,29 @@ local function getVisibleAnchorAim(target, player, camera, bestAim)
     return match
 end
 
+-- The target a hit body stands for, and whether it belongs to a service assembly.
+pointLook.assemblyContext = {purpose = "service"}
+function pointLook.resolve(object, player, node, x, y, z)
+    if probe.getAssemblyHost(object) == nil then return object, false end
+    local context = pointLook.assemblyContext
+    local hose = M.heldDrainHose ~= nil and ADS_DrainHose.getSpec(M.heldDrainHose) or nil
+    context.current = hose ~= nil and hose.vehicle or vehicle
+    context.isRetained = hose ~= nil or (vehicle ~= nil and (vehicle == manualInspectionVehicle
+        or inspectionWheel.expanded or boxWheel.vehicle == vehicle or getProgress() ~= nil))
+    context.node, context.x, context.y, context.z = node, x, y, z
+    local target, isAssembly = ADS_ServicePoints.resolveServiceTarget(object, player, context)
+    context.current = nil
+    return target, isAssembly
+end
+
+--- For input that starts from the game's own targeter: the same choice as the markers.
+function M.resolveServiceTarget(object, player, node)
+    return (pointLook.resolve(object, player, node))
+end
+
 local function findTarget(player, camera, config)
     pointLook.service.target = vehicle
+    pointLook.service.resolve = pointLook.resolve
     local keepDistance = serviceTool == nil and vehicle == manualInspectionVehicle and config.MANUAL_KEEP_DISTANCE or nil
     return pointLook.select(pointLook.service, player, camera, pointLook.canUseService, getVisibleAnchorAim,
         config.VEHICLE_AIM_RADIUS, keepDistance, nil, usingGrease and pointLook.getGreaseGroup or nil)
@@ -5954,6 +5992,7 @@ function pickup.getLeadTarget(player)
     if ADS_PowerOutlet == nil or next(ADS_PowerOutlet.activeOutlets) == nil or player.targeter == nil then return end
     local node = player.targeter:getClosestTargetedNodeFromType(PlayerInputComponent)
     local vehicle = node ~= nil and node ~= 0 and g_currentMission:getNodeObject(node) or nil
+    vehicle = M.resolveServiceTarget(vehicle, player, node)
     if vehicle == nil or vehicle.spec_AdvancedDamageSystem == nil then return end
     if ADS_MainsCord ~= nil and ADS_MainsCord.getHeld(player) ~= nil then return end
     local held = ADS_PowerOutlet.getHeldOutlet(player)
@@ -5961,6 +6000,11 @@ function pickup.getLeadTarget(player)
     if held ~= nil then return vehicle, held, "connect" end
     local outlet = ADS_PowerOutlet.getConnectedOutlet(vehicle)
     if outlet ~= nil then return vehicle, outlet, "disconnect" end
+end
+
+function pickup.isLeadTargetVisible(player, vehicle)
+    local object, node = getLookObject(player, ADS_Config.SERVICE_POINTS.DISPLAY_DISTANCE)
+    return M.resolveServiceTarget(object, player, node) == vehicle
 end
 
 function pickup.addControl(key, item, kind, node, icon)
@@ -6766,7 +6810,7 @@ function M.updatePickupPoints(player, aimed, onlyCart)
         pickup.leadVehicle, pickup.leadOutlet, pickup.leadAction = vehicle, outlet, nil
         if vehicle ~= nil then
             local allowed, warning = ADS_PowerOutlet.canRequest(outlet, player, action, vehicle)
-            if (allowed or warning ~= nil) and getLookObject(player, ADS_Config.SERVICE_POINTS.DISPLAY_DISTANCE) == vehicle then
+            if (allowed or warning ~= nil) and pickup.isLeadTargetVisible(player, vehicle) then
                 pickup.leadAction = action
             end
         end
@@ -6851,7 +6895,7 @@ function M.takeAtPickupPoint(player)
         local vehicle, outlet, action = pickup.getLeadTarget(player)
         local matchesFocus = vehicle == pickup.leadVehicle and outlet == pickup.leadOutlet and action == pickup.leadAction
         if vehicle ~= nil and (matchesFocus or (action == "connect" and pickup.leadAction ~= "disconnect")) then
-            if getLookObject(player, ADS_Config.SERVICE_POINTS.DISPLAY_DISTANCE) == vehicle then
+            if pickup.isLeadTargetVisible(player, vehicle) then
                 ADS_PowerOutlet.request(outlet, action, vehicle)
                 pickup.nextScan = nil
             end

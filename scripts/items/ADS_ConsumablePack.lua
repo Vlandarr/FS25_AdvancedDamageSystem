@@ -1129,8 +1129,10 @@ end
 local function isWithinVehicleReach(player, vehicle)
     local settings = ADS_Config ~= nil and ADS_Config.HAND_TOOLS or nil
     local maxDistance = tonumber(settings ~= nil and settings.CANISTER_POUR_MAX_VEHICLE_DISTANCE) or 6
-    return player.rootNode ~= nil and player.rootNode ~= 0
-        and vehicle:getDistanceToNode(player.rootNode) <= maxDistance
+    if player.rootNode == nil or player.rootNode == 0 then return false end
+    local distance = ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceTargetDistance ~= nil
+        and ADS_ServicePoints.getServiceTargetDistance(vehicle, player) or vehicle:getDistanceToNode(player.rootNode)
+    return distance <= maxDistance
 end
 
 --- Why the player cannot take the installed part out into the hands, as an

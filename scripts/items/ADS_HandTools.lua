@@ -62,6 +62,8 @@ local LEGACY_JUMPER_CABLES_FILENAME = string.lower(g_currentModDirectory .. "obj
 -- holder action (R) at the pocket leaves them stored there ("jumperStore").
 -- Both play the disconnect sound for every peer near the tool.
 -- Vehicle exclusion releases both ends through the same replicated state.
+-- Aimed tools address the target that a registered service assembly chooses
+-- (ADS_ServicePoints). Connected leads keep the target they were attached to.
 local connectedPowerTools = {}
 
 -- Refresh interval of the bottom hint line; every refresh costs a raycast.
@@ -554,6 +556,7 @@ end
 
 local function getRaycastVehicle(handTool, maxDistance)
     local spec = ensureSpec(handTool)
+    spec.previousRaycastVehicle = spec.raycastVehicle
     spec.raycastVehicle = nil
     spec.raycastVehicleDistance = math.huge
     spec.raycastHitX = nil
@@ -940,8 +943,14 @@ local function getMobileChargerReleaseState(source, vehicle)
     if distance > getMobileChargerMaxDistance(source) then return "jumperAutoDisconnected" end
 end
 
+local function isAssemblyTarget(vehicle, purpose)
+    return ADS_ServicePoints ~= nil and ADS_ServicePoints.isServiceTarget ~= nil
+        and ADS_ServicePoints.isServiceTarget(vehicle, purpose)
+end
+
 --- Player reach to a charger target. Loose parts inherit the infinite
---- Vehicle.getDistanceToNode default; measure their physical position.
+--- Vehicle.getDistanceToNode default; measure their physical position. A target of a
+--- service assembly need not be enterable either; measure to its bounds.
 local function getTargetPlayerDistance(target, player)
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(target) then
         return getObjectDistance(player, target)
@@ -949,19 +958,26 @@ local function getTargetPlayerDistance(target, player)
     if target == nil or target.getDistanceToNode == nil or player == nil or player.rootNode == nil then
         return math.huge
     end
-    return target:getDistanceToNode(player.rootNode)
+    return ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceTargetDistance ~= nil
+        and ADS_ServicePoints.getServiceTargetDistance(target, player) or target:getDistanceToNode(player.rootNode)
 end
 
-local function normalizeConnectedVehicle(vehicle)
+--- The vehicle a tool works on: the root vehicle, or an independent target of a
+--- service assembly. Leads need one with its own battery (purpose "electrical").
+local function normalizeVehicle(vehicle, purpose)
     if vehicle == nil then
         return nil
     end
 
-    if vehicle.getRootVehicle ~= nil then
+    if vehicle.getRootVehicle ~= nil and not isAssemblyTarget(vehicle, purpose) then
         return vehicle:getRootVehicle()
     end
 
     return vehicle
+end
+
+local function normalizeConnectedVehicle(vehicle)
+    return normalizeVehicle(vehicle, "electrical")
 end
 
 local function areVehiclesExternallyConnected(vehicleA, vehicleB)
@@ -2346,7 +2362,7 @@ function M:setAirBlowerTargetServer(targetVehicle, connection)
     -- A part keeps its identity even when attached to a vehicle or carrier.
     local vehicle = targetVehicle
     if vehicle == nil or (vehicle.getAirFilterCleaningState == nil and vehicle.spec_AdvancedDamageSystemImplement == nil) then
-        vehicle = normalizeConnectedVehicle(vehicle)
+        vehicle = normalizeVehicle(vehicle, "service")
     end
     if (ADS_UsedVehicles ~= nil and ADS_UsedVehicles.isVehicleForSale(vehicle))
         or isContractWorkLocked(vehicle) then
@@ -3634,7 +3650,7 @@ end
 --- point to grease (the HUD hides points of vehicles that are not serviceable).
 local function getGreaseNoPointReason(vehicle)
     local reasons = ADS_Consumables.GREASE_BLOCK_REASONS
-    vehicle = normalizeConnectedVehicle(vehicle)
+    vehicle = normalizeVehicle(vehicle, "service")
     if vehicle == nil or vehicle.isDeleted or (vehicle.spec_AdvancedDamageSystem == nil
         and vehicle.spec_AdvancedDamageSystemImplement == nil) then
         return reasons.NO_VEHICLE, nil
@@ -4021,7 +4037,7 @@ local function getJumperTargetRejectState(vehicle, isMobileCharger)
     if vehicle == nil then
         return "jumperInvalid"
     end
-    local root = vehicle.getRootVehicle ~= nil and vehicle:getRootVehicle() or vehicle
+    local root = normalizeConnectedVehicle(vehicle)
     if isMobileCharger and ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack ~= nil
         and ADS_ConsumablePack.isPack(root) then
         if ADS_ConsumablePack.getChargerSource ~= nil and ADS_ConsumablePack.getChargerSource(root) ~= nil then
@@ -4588,6 +4604,19 @@ end
 --                     RAYCAST CALLBACKS
 -- ==========================================================
 
+local aimContext = {}
+
+local function resolveAimedVehicle(handTool, spec, vehicle, node, x, y, z)
+    if ADS_ServicePoints == nil or ADS_ServicePoints.resolveServiceTarget == nil then return vehicle end
+    local isElectrical = spec.toolKind == "jumperCables"
+    local context, player = aimContext, handTool.getCarryingPlayer ~= nil and handTool:getCarryingPlayer() or nil
+    context.purpose, context.current = isElectrical and "electrical" or "service", spec.previousRaycastVehicle
+    context.node, context.x, context.y, context.z = node, x, y, z
+    local target, isAssembly = ADS_ServicePoints.resolveServiceTarget(vehicle, player, context)
+    context.current = nil
+    return isAssembly and isElectrical and normalizeConnectedVehicle(target) or target
+end
+
 function M:handToolRaycastCallback(hitActorId, x, y, z, distance, nx, ny, nz, subShapeIndex, hitShapeId)
     local spec = ensureSpec(self)
     local vehicle = g_currentMission.nodeToObject[hitActorId] or g_currentMission:getNodeObject(hitActorId)
@@ -4602,6 +4631,7 @@ function M:handToolRaycastCallback(hitActorId, x, y, z, distance, nx, ny, nz, su
             parentId = getParent(parentId)
         end
     end
+    vehicle = resolveAimedVehicle(self, spec, vehicle, hitActorId, x, y, z)
 
     local isFilter = spec.toolKind == "airBlower" and vehicle ~= nil
         and vehicle.getAirFilterCleaningState ~= nil and vehicle:getAirFilterCleaningState() ~= nil
@@ -4778,7 +4808,7 @@ function M:onUpdate(dt)
         and (not self.isClient or not isLocalOwner(self)) then
         vehicle = spec.serverTargetVehicle
         if vehicle == nil or (vehicle.getAirFilterCleaningState == nil and vehicle.spec_AdvancedDamageSystemImplement == nil) then
-            vehicle = normalizeConnectedVehicle(vehicle)
+            vehicle = normalizeVehicle(vehicle, "service")
         end
     else
         vehicle = getRaycastVehicle(self, getRaycastDistance())

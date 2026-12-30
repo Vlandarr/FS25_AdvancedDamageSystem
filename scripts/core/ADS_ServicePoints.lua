@@ -109,6 +109,8 @@
 -- Working-part grease follows a mapped shaft support or a catalog position
 -- independently of the rotating soil bearings on tillage implements.
 -- Inspection requests and simplified header drains share the same bounds check.
+-- Other mods can register one machine that holds several independently serviced
+-- ADS objects (SERVICE ASSEMBLIES, at the end of this file).
 
 ADS_ServicePoints = ADS_ServicePoints or {}
 local M = ADS_ServicePoints
@@ -4549,4 +4551,225 @@ function M.getDrainVehicleBlockKey(vehicle, key)
         return "ads_service_point_park_and_stop"
     end
     if ADS_PlayerWorkshop.hasActiveWork(vehicle) then return "ads_ws_work_status_active" end
+end
+
+-- ==========================================================
+--                    SERVICE ASSEMBLIES
+-- ==========================================================
+--
+-- Public API. Another mod can build one machine from several ADS objects, such
+-- as a generator with two engines in one housing. ADS services the object whose
+-- body the player looks at and connects electrical tools to its root vehicle,
+-- so the other objects are out of reach. A registered assembly tells ADS which
+-- of them the player means:
+--
+--     ADS_ServicePoints.registerServiceAssembly(host, {
+--         targets = {engine1, engine2},
+--         electricalTargets = {engine1, engine2},
+--         resolve = function(host, player, context)
+--             return myMod.isAtSecondEngine(host, player, context.current) and engine2 or engine1
+--         end
+--     })
+--     ADS_ServicePoints.unregisterServiceAssembly(host)
+--
+-- host               the vehicle whose body is hit. It can be a target itself.
+-- targets            existing vehicles or implements with their own ADS state.
+-- electricalTargets  optional: the targets with their own battery. Electrical
+--                    tools use the root vehicle for every other target, as usual.
+-- resolve            chooses the target for a look at the host's body. A look at
+--                    another target's own body already names that target.
+--
+-- Register on the server and on every client, and again after an object was
+-- replaced. A target counts only while it is attached to the host, so the order
+-- of loading and attaching does not matter. Deleted objects leave by themselves.
+--
+-- resolve gets a context that is valid only during the call:
+--     purpose  "service" or "electrical"
+--     current  the target this player has now, or nil. Use it to avoid flicker
+--              near a boundary; never keep one shared choice on the host, since
+--              each player chooses independently.
+--     node, x, y, z  the hit node and position in the world, nil where unknown
+-- It runs with every look (up to twenty times a second), so it must be cheap.
+-- Return nil when the hit names no target: tools then find none. Bare hands keep
+-- the target they have, and a visible service marker can still select its own.
+--
+-- Registering grants nothing. Ownership, reach, visibility and every service rule
+-- are still checked for the chosen object, on the server too. Requests carry
+-- that object itself, and the server decides from its own registrations.
+
+local assemblies = {}       -- host -> assembly
+local assemblyByMember = {} -- host and every target -> assembly
+local assemblyWarnings = {}
+
+local function warnAssembly(id, message, ...)
+    if assemblyWarnings[id] or Logging == nil then return end
+    assemblyWarnings[id] = true
+    Logging.warning("[ADS] Service assembly: " .. message, ...)
+end
+
+local function isLiveObject(object)
+    return type(object) == "table" and not object.isDeleted and not object.isDeleting
+        and object.rootNode ~= nil and object.rootNode ~= 0
+end
+
+local function getRoot(object)
+    return object.getRootVehicle ~= nil and object:getRootVehicle() or object
+end
+
+local function getTargetSet(assembly, purpose)
+    return purpose == "electrical" and assembly.electricalTargets or assembly.targets
+end
+
+local function removeAssembly(assembly)
+    assemblies[assembly.host] = nil
+    for member, owner in pairs(assemblyByMember) do
+        if owner == assembly then assemblyByMember[member] = nil end
+    end
+end
+
+-- The assembly of a host or of a target that is still attached to it.
+local function getAssembly(object)
+    local assembly = object ~= nil and assemblyByMember[object] or nil
+    if assembly == nil then return nil end
+    if not isLiveObject(assembly.host) then
+        removeAssembly(assembly)
+        return nil
+    end
+    if object ~= assembly.host and (not isLiveObject(object) or getRoot(object) ~= getRoot(assembly.host)) then
+        return nil
+    end
+    return assembly
+end
+
+local function isAssemblyTarget(assembly, object, purpose)
+    return object ~= nil and getTargetSet(assembly, purpose)[object] == true and getAssembly(object) == assembly
+end
+
+-- A charger or jumper lead must not stay on a target that ADS no longer addresses.
+local function releaseElectricalTargets(assembly, kept)
+    if ADS_Electrical == nil then return end
+    for target in pairs(assembly.electricalTargets) do
+        if (kept == nil or not kept[target]) and target ~= getRoot(target) and isAssemblyTarget(assembly, target) then
+            ADS_Electrical.disconnectVehiclePower(target)
+        end
+    end
+end
+
+local function buildAssembly(host, definition)
+    if not isLiveObject(host) then return nil, "invalidHost" end
+    if type(definition) ~= "table" or type(definition.targets) ~= "table" or #definition.targets == 0
+        or (definition.electricalTargets ~= nil and type(definition.electricalTargets) ~= "table")
+        or type(definition.resolve) ~= "function" then
+        return nil, "invalidDefinition"
+    end
+    local assembly = {host = host, targets = {}, electricalTargets = {}, resolve = definition.resolve}
+    local function isTaken(object)
+        local owner = assemblyByMember[object]
+        if owner ~= nil and not isLiveObject(owner.host) then
+            removeAssembly(owner)
+            owner = nil
+        end
+        return owner ~= nil and owner.host ~= host
+    end
+    if isTaken(host) then return nil, "alreadyRegistered" end
+    for _, target in ipairs(definition.targets) do
+        if not isLiveObject(target) or (target.spec_AdvancedDamageSystem == nil
+            and target.spec_AdvancedDamageSystemImplement == nil) then
+            return nil, "invalidTarget"
+        end
+        if isTaken(target) then return nil, "alreadyRegistered" end
+        assembly.targets[target] = true
+    end
+    for _, target in ipairs(definition.electricalTargets or {}) do
+        if not assembly.targets[target] or target.spec_AdvancedDamageSystem == nil then
+            return nil, "invalidElectricalTarget"
+        end
+        assembly.electricalTargets[target] = true
+    end
+    return assembly
+end
+
+--- Registers an assembly, or replaces the one of the same host. Returns true,
+--- or false and a reason; a refused definition leaves the earlier one in place.
+function M.registerServiceAssembly(host, definition)
+    local assembly, reason = buildAssembly(host, definition)
+    if assembly == nil then
+        warnAssembly(reason, "registration refused (%s)", reason)
+        return false, reason
+    end
+    local previous = assemblies[host]
+    if previous ~= nil then
+        releaseElectricalTargets(previous, assembly.electricalTargets)
+        removeAssembly(previous)
+    end
+    assemblies[host] = assembly
+    assemblyByMember[host] = assembly
+    for target in pairs(assembly.targets) do assemblyByMember[target] = assembly end
+    return true
+end
+
+--- Removes an assembly. Returns whether the host had one.
+function M.unregisterServiceAssembly(host)
+    local assembly = host ~= nil and assemblies[host] or nil
+    if assembly == nil then return false end
+    releaseElectricalTargets(assembly)
+    removeAssembly(assembly)
+    return true
+end
+
+--- The object to service for a hit body, and whether it belongs to an assembly.
+--- Outside an assembly that is the hit object itself. Inside one it is a target
+--- or nil, never a replacement for a choice that turned out to be invalid.
+--- context: as for resolve; isRetained keeps a valid current target without asking.
+function M.resolveServiceTarget(object, player, context)
+    local assembly = getAssembly(object)
+    if assembly == nil then return object, false end
+    if not isAssemblyTarget(assembly, context.current) then context.current = nil end
+    if context.isRetained and context.current ~= nil then return context.current, true end
+    if object ~= assembly.host then return object, true end
+    local ok, target = pcall(assembly.resolve, assembly.host, player, context)
+    if not ok then
+        warnAssembly(assembly.resolve, "resolve failed: %s", tostring(target))
+        return nil, true
+    end
+    if target ~= nil and not isAssemblyTarget(assembly, target) then
+        warnAssembly("foreignTarget", "resolve returned an object that is not an attached target")
+        return nil, true
+    end
+    return target, true
+end
+
+--- Whether ADS addresses this object itself instead of its root vehicle.
+--- purpose "electrical": it also has its own battery.
+function M.isServiceTarget(object, purpose)
+    local assembly = getAssembly(object)
+    return assembly ~= nil and isAssemblyTarget(assembly, object, purpose)
+end
+
+--- The vehicle whose body encloses the object, or nil outside an assembly.
+function M.getServiceAssemblyHost(object)
+    local assembly = getAssembly(object)
+    return assembly ~= nil and assembly.host or nil
+end
+
+--- Distance from the player to the body of a target, or nil outside an assembly.
+--- Vehicle.getDistanceToNode is infinite for one that nobody can enter.
+function M.getServiceTargetDistance(object, player)
+    if not M.isServiceTarget(object) then return nil end
+    return ADS_Utils.getDistanceToVehicleBounds(object, getWorldTranslation(player.rootNode))
+end
+
+--- A deleted vehicle ends its assembly or leaves the one it was a target of.
+function M.onVehicleDelete(vehicle)
+    local assembly = assemblyByMember[vehicle]
+    if assembly == nil then return end
+    if assembly.host == vehicle then
+        M.unregisterServiceAssembly(vehicle)
+    else
+        assemblyByMember[vehicle], assembly.targets[vehicle], assembly.electricalTargets[vehicle] = nil, nil, nil
+    end
+end
+
+function M.resetServiceAssemblies()
+    assemblies, assemblyByMember, assemblyWarnings = {}, {}, {}
 end

@@ -2678,7 +2678,8 @@ end
 --                     CLIENT: TARGETING
 -- ----------------------------------------------------------
 
-local pourRaycast = { vehicle = nil, distance = math.huge }
+local pourRaycast = { vehicle = nil, distance = math.huge, player = nil }
+local pourContext = { purpose = "service" }
 
 function M.onPourRaycast(_, hitActorId, x, y, z, distance, nx, ny, nz, subShapeIndex, hitShapeId)
     local mission = g_currentMission
@@ -2695,7 +2696,12 @@ function M.onPourRaycast(_, hitActorId, x, y, z, distance, nx, ny, nz, subShapeI
         end
     end
 
-    if object ~= nil and object.getRootVehicle ~= nil then
+    local isAssembly = false
+    if ADS_ServicePoints ~= nil and ADS_ServicePoints.resolveServiceTarget ~= nil then
+        pourContext.node, pourContext.x, pourContext.y, pourContext.z = hitActorId, x, y, z
+        object, isAssembly = ADS_ServicePoints.resolveServiceTarget(object, pourRaycast.player, pourContext)
+    end
+    if not isAssembly and object ~= nil and object.getRootVehicle ~= nil then
         object = object:getRootVehicle()
     end
 
@@ -2721,6 +2727,7 @@ local function findVehicleForPourNotice(player)
 
     pourRaycast.vehicle = nil
     pourRaycast.distance = math.huge
+    pourRaycast.player = player
     raycastAll(x, y, z, dx, dy, dz, ADS_Config.SERVICE_POINTS.USE_DISTANCE, "onPourRaycast", M, nil, false, true)
 
     return pourRaycast.vehicle

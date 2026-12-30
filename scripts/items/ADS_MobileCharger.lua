@@ -330,6 +330,8 @@ function ADS_MobileCharger.getIsEnterable(self, superFunc, ...)
     return superFunc(self, ...)
 end
 
+local disconnectContext = {purpose = "electrical"}
+
 --- Called behind the existing player targeter's scan, including clients
 --- whose electrical solver does not hold the server's source reference.
 function ADS_MobileCharger.getDisconnectTarget(player)
@@ -339,7 +341,14 @@ function ADS_MobileCharger.getDisconnectTarget(player)
     end
     local node = player.targeter:getClosestTargetedNodeFromType(PlayerInputComponent)
     local target = node ~= nil and g_currentMission:getNodeObject(node) or nil
-    if target ~= nil and target.getRootVehicle ~= nil then target = target:getRootVehicle() end
+    if target ~= nil and ADS_ServicePoints ~= nil and ADS_ServicePoints.resolveServiceTarget ~= nil then
+        disconnectContext.node = node
+        target = ADS_ServicePoints.resolveServiceTarget(target, player, disconnectContext)
+        disconnectContext.current = target
+    end
+    if ADS_Electrical ~= nil and ADS_Electrical.getElectricalTarget ~= nil then
+        target = ADS_Electrical.getElectricalTarget(target)
+    end
     local tool = target ~= nil and connectedTools[target] or nil
     if tool ~= nil and adsHandTools.canDisconnectMobileCharger(tool, target, player) then
         return tool, target

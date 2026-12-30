@@ -1680,9 +1680,12 @@ local function canWorkOn(player, vehicle)
     return mission.accessHandler == nil or mission.accessHandler:canPlayerAccess(vehicle, player)
 end
 
+local assemblyContext = {purpose = "service"}
+
 --- Client: the vehicle of the player's farm (or a listed UEY vehicle to
---- inspect) closest to the player within the work zone, or nil.
-function M.findWorkVehicle(player)
+--- inspect) closest to the player within the work zone, or nil. The targets of a
+--- service assembly share one body, so distance cannot tell them apart.
+function M.findWorkVehicle(player, current)
     if player == nil then
         return nil
     end
@@ -1698,6 +1701,13 @@ function M.findWorkVehicle(player)
                 best, bestDistance = vehicle, distance
             end
         end
+    end
+    local host = ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceAssemblyHost(best) or nil
+    if host ~= nil then
+        assemblyContext.current = current
+        best = ADS_ServicePoints.resolveServiceTarget(host, player, assemblyContext)
+        assemblyContext.current = nil
+        if best == nil or not canWorkOn(player, best) then return nil end
     end
     return best
 end

@@ -76,13 +76,25 @@ end
 --                    VEHICLE CLIP POINT
 -- ----------------------------------------------------------
 
+-- The body around a target of a registered service assembly belongs to its host.
+local function getAssemblyHost(object)
+    return ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceAssemblyHost ~= nil
+        and ADS_ServicePoints.getServiceAssemblyHost(object) or nil
+end
+
+local function isComponentOf(vehicle, node)
+    if vehicle == nil then return false end
+    if node == vehicle.rootNode then return true end
+    for _, component in ipairs(vehicle.components or {}) do
+        if component.node == node then return true end
+    end
+    return false
+end
+
 local function onClipPointRaycast(probe, hitActorId, x, y, z, distance)
     if distance >= probe.distance then return true end
-    local ownComponent = hitActorId == probe.root
-    for _, component in ipairs(probe.vehicle.components or {}) do
-        if component.node == hitActorId then ownComponent = true; break end
-    end
-    if ownComponent then
+    if hitActorId == probe.root or isComponentOf(probe.vehicle, hitActorId)
+        or isComponentOf(probe.host, hitActorId) then
         probe.distance = distance
         local px, py, pz = worldToLocal(probe.root, x, y, z)
         probe.point.x, probe.point.y, probe.point.z = px, py - probe.clearance, pz
@@ -113,7 +125,7 @@ function M.getVehicleClipPoint(vehicle, cachedPoint, cfg)
     local x, y, z = localToWorld(root, point.x, bottom - cfg.CLIP_PROBE_BELOW, point.z)
     local dx, dy, dz = localDirectionToWorld(root, 0, 1, 0)
     local height = math.max(tonumber(size.height) or 3, 0) + 2 * cfg.CLIP_PROBE_BELOW
-    local probe = { root = root, vehicle = vehicle, point = point, clearance = cfg.CLIP_CLEARANCE,
+    local probe = { root = root, vehicle = vehicle, host = getAssemblyHost(vehicle), point = point, clearance = cfg.CLIP_CLEARANCE,
         distance = math.huge, onClipPointRaycast = onClipPointRaycast }
     raycastAll(x, y, z, dx, dy, dz, height, "onClipPointRaycast", probe,
         CollisionFlag.VEHICLE, false, true)
@@ -274,7 +286,9 @@ function M.onFloorRaycast(_, hitActorId, x, y, z, distance, nx, ny, nz, subShape
         return true
     end
     if hitsObject(hitActorId, hitShapeId, floorProbe.ignoreA)
-        or hitsObject(hitActorId, hitShapeId, floorProbe.ignoreB) then
+        or hitsObject(hitActorId, hitShapeId, floorProbe.ignoreB)
+        or hitsObject(hitActorId, hitShapeId, floorProbe.hostA)
+        or hitsObject(hitActorId, hitShapeId, floorProbe.hostB) then
         return true
     end
     if distance < floorProbe.best then
@@ -290,9 +304,11 @@ local function probeFloor(x, y, z, ignoreA, ignoreB)
     floorProbe.best = math.huge
     floorProbe.ignore = g_localPlayer ~= nil and g_localPlayer.rootNode or nil
     floorProbe.ignoreA, floorProbe.ignoreB = ignoreA, ignoreB
+    floorProbe.hostA, floorProbe.hostB = getAssemblyHost(ignoreA), getAssemblyHost(ignoreB)
     raycastAll(x, startY, z, 0, -1, 0, cfg.FLOOR_PROBE_UP + cfg.FLOOR_PROBE_DOWN, "onFloorRaycast", M, getFloorMask(), false, true)
     floorProbe.ignore = nil
     floorProbe.ignoreA, floorProbe.ignoreB = nil, nil
+    floorProbe.hostA, floorProbe.hostB = nil, nil
 
     local floorY = -math.huge
     if floorProbe.best ~= math.huge then

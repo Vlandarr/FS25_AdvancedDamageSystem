@@ -1,7 +1,8 @@
 -- ==========================================================
 --  ADS_BatteryTester: two passive probes and a live V / SOC meter.
 --  The server owns the transient connection and rechecks service access
---  while sampling the target.
+--  while sampling the target. In a registered service assembly the probes touch
+--  the shared body, but measure the target that the player means.
 -- ==========================================================
 
 ADS_BatteryTester = ADS_BatteryTester or {}
@@ -23,13 +24,6 @@ local function playConnectionChange(self, before, after)
         if before ~= nil then ADS_Audio.play(self, "tool.batteryTester.disconnect") end
         if after ~= nil then ADS_Audio.play(self, "tool.batteryTester.connect") end
     end
-end
-
-local function rootOf(target)
-    if target ~= nil and target.getRootVehicle ~= nil then
-        return target:getRootVehicle()
-    end
-    return target
 end
 
 local function canMeasure(target, player)
@@ -54,6 +48,8 @@ end
 --                    TARGET AND CONNECTION
 -- ----------------------------------------------------------
 
+local aimContext = {purpose = "electrical"}
+
 local function onProbeRaycast(probe, actor, x, y, z, distance, nx, ny, nz, subShape, shapeId)
     if distance >= probe.distance or nx == nil or ny == nil or nz == nil then
         return true
@@ -65,7 +61,12 @@ local function onProbeRaycast(probe, actor, x, y, z, distance, nx, ny, nz, subSh
         target = mission:getNodeObject(node)
         node = getParent(node)
     end
-    target = rootOf(target)
+    if ADS_ServicePoints ~= nil then
+        aimContext.current = probe.current
+        aimContext.node, aimContext.x, aimContext.y, aimContext.z = actor, x, y, z
+        target = ADS_ServicePoints.resolveServiceTarget(target, probe.player, aimContext)
+    end
+    target = ADS_Electrical.getElectricalTarget(target)
     if canMeasure(target, probe.player) then
         local px, py, pz = worldToLocal(target.rootNode, x, y, z)
         local dx, dy, dz = worldDirectionToLocal(target.rootNode, nx, ny, nz)
@@ -75,7 +76,7 @@ local function onProbeRaycast(probe, actor, x, y, z, distance, nx, ny, nz, subSh
     return true
 end
 
-local function aimAtBattery(player)
+local function aimAtBattery(player, current)
     if player == nil or player.targeter == nil then
         return nil
     end
@@ -83,7 +84,7 @@ local function aimAtBattery(player)
     if x == nil or dx == nil then
         return nil
     end
-    local probe = { player = player, distance = math.huge, onProbeRaycast = onProbeRaycast }
+    local probe = { player = player, current = current, distance = math.huge, onProbeRaycast = onProbeRaycast }
     raycastAll(x, y, z, dx, dy, dz, config().AIM_DISTANCE, "onProbeRaycast", probe, nil, false, true)
     return probe.target, probe.contact
 end
@@ -115,6 +116,23 @@ local function sample(self, spec, player)
     end
 end
 
+local function isContactOnBody(body, x, y, z)
+    local size = body.size or {}
+    local function inside(value, offset, span)
+        return math.abs(value - (offset or 0)) <= (span or 2) / 2 + 0.9
+    end
+    return inside(x, size.widthOffset, size.width)
+        and inside(y, (size.heightOffset or 0) + (size.height or 2) / 2, size.height)
+        and inside(z, size.lengthOffset, size.length)
+end
+
+local function isContactOnTarget(target, contact)
+    if isContactOnBody(target, contact[1], contact[2], contact[3]) then return true end
+    local host = ADS_ServicePoints ~= nil and ADS_ServicePoints.getServiceAssemblyHost(target) or nil
+    return host ~= nil and isContactOnBody(host, worldToLocal(host.rootNode,
+        localToWorld(target.rootNode, contact[1], contact[2], contact[3])))
+end
+
 function M.requestServer(self, player, target, contact)
     local spec = self[SPEC]
     if spec == nil or not self.isServer or self:getCarryingPlayer() ~= player or not self:getIsHeld() then
@@ -124,7 +142,7 @@ function M.requestServer(self, player, target, contact)
         clearConnection(self, spec)
         return
     end
-    target = rootOf(target)
+    target = ADS_Electrical.getElectricalTarget(target)
     if contact == nil or not canMeasure(target, player) then
         return
     end
@@ -133,15 +151,10 @@ function M.requestServer(self, player, target, contact)
             return
         end
     end
-    local size = target.size or {}
-    local function inside(value, offset, span)
-        return math.abs(value - (offset or 0)) <= (span or 2) / 2 + 0.9
-    end
     local nx, ny, nz = contact[4], contact[5], contact[6]
     local length = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if length < 0.5 or length > 1.5 or not inside(contact[1], size.widthOffset, size.width)
-        or not inside(contact[2], (size.heightOffset or 0) + (size.height or 2) / 2, size.height)
-        or not inside(contact[3], size.lengthOffset, size.length) or not inRange(target, contact, player) then
+    if length < 0.5 or length > 1.5 or not isContactOnTarget(target, contact)
+        or not inRange(target, contact, player) then
         return
     end
     local voltage = ADS_Electrical.getBatteryTesterReadout(target)
@@ -465,7 +478,8 @@ function M:onUpdate(dt)
         if spec.actionId ~= nil and player ~= nil and player == g_localPlayer and self:getIsHeld() then
             local connected = spec.target ~= nil or spec.targetId ~= nil
             local target = spec.target
-            if not connected then target = aimAtBattery(player) end
+            if not connected then target = aimAtBattery(player, spec.aimTarget) end
+            spec.aimTarget = target
             spec.actionTargetName = target ~= nil and not target.isDeleted and target:getFullName() or nil
             spec.actionText = g_i18n:getText(connected and "ads_battery_tester_disconnect" or "ads_battery_tester_connect")
             g_inputBinding:setActionEventText(spec.actionId, spec.actionText)
@@ -480,7 +494,7 @@ function M:onProbeAction(actionName, inputValue)
     if inputValue <= 0 or player == nil or player ~= g_localPlayer or not self:getIsHeld() then return end
     local target, contact
     if spec.target == nil and spec.targetId == nil then
-        target, contact = aimAtBattery(player)
+        target, contact = aimAtBattery(player, spec.aimTarget)
         if target == nil then return end
     end
     if self.isServer then

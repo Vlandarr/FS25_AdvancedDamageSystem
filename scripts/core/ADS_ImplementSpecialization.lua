@@ -1145,6 +1145,9 @@ end
 
 function M:onDelete()
     local spec = self.spec_AdvancedDamageSystemImplement
+    if ADS_ServicePoints ~= nil and ADS_ServicePoints.onVehicleDelete ~= nil then
+        ADS_ServicePoints.onVehicleDelete(self)
+    end
     if ADS_Main ~= nil and ADS_Main.unregisterTrackedVehicle ~= nil then
         ADS_Main.unregisterTrackedVehicle(self, spec ~= nil and spec.registeredUniqueId or nil)
     end

@@ -230,6 +230,9 @@ local function adsGetInspectionVehicleFromTargeter(player)
 
         if node ~= nil then
             object = g_currentMission:getNodeObject(node)
+            if ADS_ServicePointHud ~= nil then
+                object = ADS_ServicePointHud.resolveServiceTarget(object, player, node)
+            end
         end
     end
 
@@ -846,7 +849,7 @@ local function adsUpdateSelfRepairTarget(player, wrench, dt, previousVehicle)
         adsSelfRepairScanElapsed = adsSelfRepairScanElapsed < math.huge
             and adsSelfRepairScanElapsed % M.SELF_REPAIR_SCAN_INTERVAL or 0
         adsSelfRepairWrench = wrench
-        local vehicle = ADS_PlayerWorkshop.findWorkVehicle(player)
+        local vehicle = ADS_PlayerWorkshop.findWorkVehicle(player, previousVehicle)
         adsSelfRepairBlockText = nil
         return vehicle
     end

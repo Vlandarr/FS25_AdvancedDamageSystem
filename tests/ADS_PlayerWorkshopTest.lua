@@ -161,6 +161,26 @@ equal(ADS_PlayerWorkshop.findWorkVehicle(player), tractor, "shop previews are no
 player.getPosition = function() return 0, 0, 10 end
 equal(ADS_PlayerWorkshop.findWorkVehicle(player), nil, "too far from every vehicle")
 
+-- Two engines in one housing are equally close: their service assembly chooses.
+dofile("scripts/core/ADS_ServicePoints.lua")
+local engineOne, engineTwo = newVehicle(50, 0), newVehicle(50, 0)
+engineTwo.getRootVehicle = function() return engineOne end
+assert(ADS_ServicePoints.registerServiceAssembly(engineOne, {targets = {engineOne, engineTwo},
+    resolve = function(host, who, context)
+        local x = who:getPosition()
+        return (context.current == engineTwo and x > 49 or x > 51) and engineTwo or host
+    end}))
+ADS_Main.vehicles = {a = engineOne, b = engineTwo}
+player.getPosition = function() return 47.5, 0, 0 end
+equal(ADS_PlayerWorkshop.findWorkVehicle(player), engineOne, "the engine at the player's side")
+player.getPosition = function() return 52.5, 0, 0 end
+equal(ADS_PlayerWorkshop.findWorkVehicle(player), engineTwo, "the engine at the other side")
+player.getPosition = function() return 50, 0, 0 end
+equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), engineTwo, "the previous target reaches the callback")
+engineTwo.getOwnerFarmId = function() return 2 end
+equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), nil, "a foreign engine is refused, not replaced")
+ADS_ServicePoints = nil
+
 local wrench = {configFileName = "mods/ADS/objects/toolBox/impactWrench.xml"}
 equal(ADS_PlayerWorkshop.isImpactWrench(wrench), true, "independent wrench recognised")
 equal(ADS_PlayerWorkshop.isImpactWrench({configFileName = "data/handTools/chainsaw.xml"}), false, "other tools ignored")

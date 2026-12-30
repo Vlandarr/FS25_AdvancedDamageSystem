@@ -8,6 +8,8 @@
 -- A mobile charger integrates charge in bounded SOC steps over mission time.
 -- Settle the connected target before changing supplies or removing clamps.
 -- Jumper leads release when their endpoints exceed the same range used to connect.
+-- Tools reach the battery of the root vehicle, or of an independent target of a
+-- registered service assembly (getElectricalTarget).
 -- Only accepted charge and delivered electrical loads reach the grid meter.
 -- Grid charging follows the calendar through sleep and records the actual
 -- charge delivered on each side of a tariff boundary.
@@ -3603,18 +3605,23 @@ function M.setBatteryTerminalsServer(vehicle, player, disconnected)
     return true
 end
 
+--- The object whose battery a tool on this vehicle reaches: normally the root
+--- vehicle. A registered service assembly can hold targets with their own battery.
+function M.getElectricalTarget(vehicle)
+    if vehicle == nil or vehicle.getRootVehicle == nil or (ADS_ServicePoints ~= nil
+        and ADS_ServicePoints.isServiceTarget(vehicle, "electrical")) then
+        return vehicle
+    end
+    return vehicle:getRootVehicle()
+end
+
 function M.isValidPowerPair(vehicleA, vehicleB)
     if vehicleA == nil or vehicleB == nil or vehicleA == vehicleB then
         return false, ''
     end
 
-    if vehicleA.getRootVehicle ~= nil then
-        vehicleA = vehicleA:getRootVehicle()
-    end
-
-    if vehicleB.getRootVehicle ~= nil then
-        vehicleB = vehicleB:getRootVehicle()
-    end
+    vehicleA = M.getElectricalTarget(vehicleA)
+    vehicleB = M.getElectricalTarget(vehicleB)
 
     if vehicleA == nil or vehicleB == nil or vehicleA == vehicleB then
         return false, 'SAME'
@@ -3646,9 +3653,7 @@ function M.isValidPowerPair(vehicleA, vehicleB)
 end
 
 function M.isValidBatteryTesterTarget(vehicle)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
 
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
         return ADS_ConsumablePack.getBatteryChargingState(vehicle) ~= nil
@@ -3670,17 +3675,13 @@ function M.isValidBatteryTesterTarget(vehicle)
 end
 
 function M.isValidMobileChargerTarget(vehicle)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
     if vehicle ~= nil and vehicle.spec_AdvancedDamageSystem ~= nil and isExcluded(vehicle) then return false end
     return not M.areBatteryTerminalsDisconnected(vehicle) and M.isValidBatteryTesterTarget(vehicle)
 end
 
 function M.establishMobileChargerConnection(vehicle, sourceObject)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
 
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
         if not vehicle.isServer or not M.isValidMobileChargerTarget(vehicle)
@@ -3737,9 +3738,7 @@ local function restoreLocalSupply(vehicle, spec)
 end
 
 function M.clearMobileChargerConnection(vehicle, sourceObject)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
 
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
         if not vehicle.isServer or ADS_ConsumablePack.getChargerSource(vehicle) ~= sourceObject then
@@ -3871,9 +3870,7 @@ end
 
 --- Read-only terminal measurement for a connected battery tester.
 function M.getBatteryTesterReadout(vehicle)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
     if not M.isValidBatteryTesterTarget(vehicle) then
         return nil
     end
@@ -3899,9 +3896,7 @@ end
 --- current of its last solve; clients estimate it from the streamed battery
 --- state with the same acceptance curve (the solve itself is server only).
 function M.getMobileChargerReadout(vehicle)
-    if vehicle ~= nil and vehicle.getRootVehicle ~= nil then
-        vehicle = vehicle:getRootVehicle()
-    end
+    vehicle = M.getElectricalTarget(vehicle)
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
         return getLooseBatteryReadout(vehicle)
     end
@@ -3960,10 +3955,7 @@ function M.establishExternalPowerConnection(self, externalConnection)
         return
     end
 
-    local otherVehicle = externalConnection
-    if otherVehicle ~= nil and otherVehicle.getRootVehicle ~= nil then
-        otherVehicle = otherVehicle:getRootVehicle()
-    end
+    local otherVehicle = M.getElectricalTarget(externalConnection)
 
     local otherSpec = otherVehicle ~= nil and otherVehicle.spec_AdvancedDamageSystem or nil
     local isValid = M.isValidPowerPair(self, otherVehicle)
@@ -4003,10 +3995,7 @@ function M.clearExternalPowerConnection(self, otherVehicle, duringSolve)
         return false
     end
 
-    local normalizedOther = otherVehicle
-    if normalizedOther ~= nil and normalizedOther.getRootVehicle ~= nil then
-        normalizedOther = normalizedOther:getRootVehicle()
-    end
+    local normalizedOther = M.getElectricalTarget(otherVehicle)
 
     local currentConnection = spec.externalPowerConnection
     if type(currentConnection) == "table" and currentConnection.object ~= nil then

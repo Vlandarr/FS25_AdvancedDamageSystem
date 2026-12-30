@@ -1509,6 +1509,7 @@ function M:deleteMap()
     ADS_UsedFluids.reset()
     if ADS_WallMount ~= nil then ADS_WallMount.reset() end
     ADS_ServicePointHud.delete()
+    if ADS_ServicePoints ~= nil then ADS_ServicePoints.resetServiceAssemblies() end
     ADS_FieldDrain.reset()
     ADS_FieldFilters.reset()
     ADS_Config.unloadTutorialSettings()
