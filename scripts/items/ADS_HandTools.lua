@@ -980,10 +980,14 @@ local function normalizeConnectedVehicle(vehicle)
     return normalizeVehicle(vehicle, "electrical")
 end
 
-local function areVehiclesExternallyConnected(vehicleA, vehicleB)
-    vehicleA = normalizeConnectedVehicle(vehicleA)
-    vehicleB = normalizeConnectedVehicle(vehicleB)
+-- An end that is already connected stays itself, even if it was hitched up meanwhile.
+local function getLeadTarget(spec, vehicle)
+    if vehicle ~= nil and (vehicle == spec.connectedVehicleA or vehicle == spec.connectedVehicleB) then return vehicle end
+    return normalizeConnectedVehicle(vehicle)
+end
 
+-- Both arguments are the stored ends of a tool.
+local function areVehiclesExternallyConnected(vehicleA, vehicleB)
     if vehicleA == nil or vehicleB == nil or vehicleA == vehicleB then
         return false
     end
@@ -1082,7 +1086,7 @@ local function getAirBlowerCleanText(isFilter)
 end
 
 local function getJumperCablesHint(handTool, spec, vehicle)
-    if spec.isMobileChargerCables then vehicle = normalizeConnectedVehicle(vehicle) end
+    if spec.isMobileChargerCables then vehicle = getLeadTarget(spec, vehicle) end
     if vehicle == nil then return nil end
     if vehicle == spec.connectedVehicleA or vehicle == spec.connectedVehicleB then
         return formatHint("ads_hint_jumper_disconnect", vehicle)
@@ -3979,7 +3983,7 @@ end
 --- request. Only the parked mobile tool's current target can be disconnected.
 function M.canDisconnectMobileCharger(tool, target, player)
     local spec = tool ~= nil and tool[SPEC_NAME] or nil
-    target = normalizeConnectedVehicle(target)
+    if spec ~= nil then target = getLeadTarget(spec, target) end
     local tethered = tool ~= nil and tool.spec_tethered or nil
     local holder = tethered ~= nil and tethered.attachedHolder or nil
     if spec == nil or not spec.isMobileChargerCables or target == nil
@@ -4091,7 +4095,7 @@ function M:handleJumperCablesActionServer(state, targetVehicle, connection)
     if parkedDisconnect then
         local allowed
         if state == "jumperStore" then
-            allowed = M.canStoreMobileCharger(self, player) and normalizeConnectedVehicle(targetVehicle) == spec.connectedVehicleA
+            allowed = M.canStoreMobileCharger(self, player) and getLeadTarget(spec, targetVehicle) == spec.connectedVehicleA
         else
             allowed = M.canDisconnectMobileCharger(self, targetVehicle, player)
         end
@@ -4121,7 +4125,7 @@ function M:handleJumperCablesActionServer(state, targetVehicle, connection)
 
     -- Disconnecting is always allowed; connecting must not change the
     -- seller's battery or use it as a power source for another vehicle.
-    local normalizedTarget = normalizeConnectedVehicle(vehicle)
+    local normalizedTarget = getLeadTarget(spec, vehicle)
     local isDisconnect = normalizedTarget ~= nil
         and (normalizedTarget == spec.connectedVehicleA or normalizedTarget == spec.connectedVehicleB)
     if not isDisconnect and (isPowerVehicleExcluded(normalizedTarget)
@@ -4138,7 +4142,7 @@ function M:handleJumperCablesActionServer(state, targetVehicle, connection)
     end
 
     if spec.isMobileChargerCables then
-        vehicle = normalizeConnectedVehicle(vehicle)
+        vehicle = normalizedTarget
         local source = getMobileChargerSource(self)
         local mission = g_currentMission
         -- Large vehicles can be close to the raycast while their root node
@@ -4550,7 +4554,7 @@ function M:onActionCallback(actionName, inputValue)
 
     if vehicle ~= nil and spec.toolKind == "jumperCables" then
         if spec.isMobileChargerCables then
-            local target = normalizeConnectedVehicle(vehicle)
+            local target = getLeadTarget(spec, vehicle)
             if target ~= spec.connectedVehicleA and isDailyChargerSelfTarget(getMobileChargerSource(self), target) then
                 g_currentMission:showBlinkingWarning(g_i18n:getText("ads_jumper_cables_impossible_to_connect"), 2200)
                 return
@@ -4614,7 +4618,10 @@ local function resolveAimedVehicle(handTool, spec, vehicle, node, x, y, z)
     context.node, context.x, context.y, context.z = node, x, y, z
     local target, isAssembly = ADS_ServicePoints.resolveServiceTarget(vehicle, player, context)
     context.current = nil
-    return isAssembly and isElectrical and normalizeConnectedVehicle(target) or target
+    if not isAssembly then return target end
+    -- The hit was in range, but the chosen target can be another part of a long machine.
+    if getTargetPlayerDistance(target, player) > math.max(getRaycastDistance() + 1, 6) then return nil end
+    return isElectrical and normalizeConnectedVehicle(target) or target
 end
 
 function M:handToolRaycastCallback(hitActorId, x, y, z, distance, nx, ny, nz, subShapeIndex, hitShapeId)

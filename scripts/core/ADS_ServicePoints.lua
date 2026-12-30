@@ -4580,8 +4580,11 @@ end
 --                    another target's own body already names that target.
 --
 -- Register on the server and on every client, and again after an object was
--- replaced. A target counts only while it is attached to the host, so the order
--- of loading and attaching does not matter. Deleted objects leave by themselves.
+-- replaced. A target counts only while it is attached to the host, directly or
+-- through another attachment, so the order of loading and attaching does not
+-- matter. Deleted objects leave by themselves. Chargers and jumper leads let go
+-- of a target when the host is deleted, and when it leaves the assembly unless it
+-- then stands on its own.
 --
 -- resolve gets a context that is valid only during the call:
 --     purpose  "service" or "electrical"
@@ -4616,6 +4619,15 @@ local function getRoot(object)
     return object.getRootVehicle ~= nil and object:getRootVehicle() or object
 end
 
+-- Sharing a root vehicle is not enough: a tractor can carry two separate machines.
+-- Only members of an assembly get here, and most are one step from their host.
+local function isAttachedTo(object, host)
+    repeat
+        object = object.getAttacherVehicle ~= nil and object:getAttacherVehicle() or nil
+    until object == nil or object == host
+    return object ~= nil
+end
+
 local function getTargetSet(assembly, purpose)
     return purpose == "electrical" and assembly.electricalTargets or assembly.targets
 end
@@ -4627,15 +4639,12 @@ local function removeAssembly(assembly)
     end
 end
 
--- The assembly of a host or of a target that is still attached to it.
+-- The assembly of a host or of a target that is still attached to it. A lookup never
+-- removes one: its leads have to be released first.
 local function getAssembly(object)
     local assembly = object ~= nil and assemblyByMember[object] or nil
-    if assembly == nil then return nil end
-    if not isLiveObject(assembly.host) then
-        removeAssembly(assembly)
-        return nil
-    end
-    if object ~= assembly.host and (not isLiveObject(object) or getRoot(object) ~= getRoot(assembly.host)) then
+    if assembly == nil or not isLiveObject(assembly.host) then return nil end
+    if object ~= assembly.host and not (isLiveObject(object) and isAttachedTo(object, assembly.host)) then
         return nil
     end
     return assembly
@@ -4646,10 +4655,13 @@ local function isAssemblyTarget(assembly, object, purpose)
 end
 
 -- A charger or jumper lead must not stay on a target that ADS no longer addresses.
-local function releaseElectricalTargets(assembly, kept)
-    if ADS_Electrical == nil then return end
+-- Call this before the assembly is removed. A target on its own keeps its leads,
+-- except when the body they hang from is deleted.
+local function releaseElectricalTargets(assembly, kept, isHostDeleted)
+    if ADS_Electrical == nil or (g_currentMission ~= nil and g_currentMission.isExitingGame) then return end
     for target in pairs(assembly.electricalTargets) do
-        if (kept == nil or not kept[target]) and target ~= getRoot(target) and isAssemblyTarget(assembly, target) then
+        if (kept == nil or not kept[target]) and isLiveObject(target)
+            and (isHostDeleted or target ~= getRoot(target)) then
             ADS_Electrical.disconnectVehiclePower(target)
         end
     end
@@ -4666,6 +4678,7 @@ local function buildAssembly(host, definition)
     local function isTaken(object)
         local owner = assemblyByMember[object]
         if owner ~= nil and not isLiveObject(owner.host) then
+            releaseElectricalTargets(owner)
             removeAssembly(owner)
             owner = nil
         end
@@ -4759,15 +4772,27 @@ function M.getServiceTargetDistance(object, player)
     return ADS_Utils.getDistanceToVehicleBounds(object, getWorldTranslation(player.rootNode))
 end
 
+--- A target that was hitched to something else shares that machine's battery now.
+function M.onRootVehicleChanged(vehicle)
+    local assembly = assemblyByMember[vehicle]
+    if assembly ~= nil and assembly.electricalTargets[vehicle] and ADS_Electrical ~= nil
+        and vehicle ~= getRoot(vehicle) and not isAssemblyTarget(assembly, vehicle) then
+        ADS_Electrical.disconnectVehiclePower(vehicle)
+    end
+end
+
 --- A deleted vehicle ends its assembly or leaves the one it was a target of.
 function M.onVehicleDelete(vehicle)
     local assembly = assemblyByMember[vehicle]
     if assembly == nil then return end
     if assembly.host == vehicle then
-        M.unregisterServiceAssembly(vehicle)
-    else
-        assemblyByMember[vehicle], assembly.targets[vehicle], assembly.electricalTargets[vehicle] = nil, nil, nil
+        releaseElectricalTargets(assembly, nil, true)
+        removeAssembly(assembly)
+        return
     end
+    assemblyByMember[vehicle], assembly.targets[vehicle], assembly.electricalTargets[vehicle] = nil, nil, nil
+    -- ADS is not told when a host without ADS is deleted.
+    if not isLiveObject(assembly.host) and next(assembly.targets) == nil then removeAssembly(assembly) end
 end
 
 function M.resetServiceAssemblies()

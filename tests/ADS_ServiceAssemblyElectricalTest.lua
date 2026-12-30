@@ -51,11 +51,12 @@ local A, E, P, S = AdvancedDamageSystem, ADS_Electrical, ADS_VehiclePerformance,
 SpecializationUtil = {registerOverwrittenFunction = function() end}
 P.registerOverwrittenFunctions({})
 
-local function newMachine(soc, x, root)
+local function newMachine(soc, x, attacher)
     local vehicle = {
-        isServer = true, mode = MotorState.OFF, rootNode = newNode(x), root = root,
+        isServer = true, mode = MotorState.OFF, rootNode = newNode(x), attacher = attacher,
         size = {width = 6, length = 2.4, height = 2.9},
-        getRootVehicle = function(self) return self.root or self end,
+        getAttacherVehicle = function(self) return self.attacher end,
+        getRootVehicle = function(self) return self.attacher ~= nil and self.attacher:getRootVehicle() or self end,
         -- Nobody can enter these machines, which the base game reports as out of reach.
         getDistanceToNode = function() return math.huge end,
         getFullName = function() return "Engine" end,
@@ -157,10 +158,76 @@ assert(E.establishExternalPowerConnection(tractor, two) and S.unregisterServiceA
 assert(connectionOf(tractor) == nil and connectionOf(two) == nil)
 register({one, two})
 assert(E.establishExternalPowerConnection(tractor, two))
-two.root = nil
+two.attacher = nil
 assert(E.getElectricalTarget(two) == two and E.isValidPowerPair(tractor, two), "a detached engine keeps its leads")
-two.root = one
+two.attacher = one
 assert(E.clearExternalPowerConnection(tractor, two) and connectionOf(two) == nil)
+
+-- Attaching and detaching as the game does it, with its event for a new root vehicle.
+local listeners = {}
+SpecializationUtil.registerEventListener = function(_, name, class) listeners[name] = class[name] end
+A.registerEventListeners({name = "machine"})
+assert(listeners.onRootVehicleChanged == A.onRootVehicleChanged and listeners.onDelete == A.onDelete)
+local hauler = newMachine(0.6, 3)
+local function attach(vehicle, attacher)
+    vehicle.attacher = attacher
+    A.onRootVehicleChanged(vehicle, vehicle:getRootVehicle())
+end
+local function assertFree(message)
+    for name, vehicle in pairs({one = one, two = two, tractor = tractor, hauler = hauler}) do
+        assert(connectionOf(vehicle) == nil, message .. ": " .. name .. " is still connected")
+    end
+end
+local function connect()
+    assert(E.establishExternalPowerConnection(tractor, two))
+    assert(connectionOf(tractor) == two and connectionOf(two) == tractor)
+end
+
+-- Each way out of the assembly, then a disconnection that finds the engine elsewhere.
+local ways = {
+    ["removed eligibility"] = function() register({one}) end,
+    ["host deletion"] = function()
+        one.isDeleting = true
+        S.onVehicleDelete(one)
+    end,
+    ["host deletion after a lookup"] = function()
+        one.isDeleting = true
+        assert(E.getElectricalTarget(two) == one)
+        S.onVehicleDelete(one)
+    end,
+    ["host deletion after its detachments"] = function()
+        one.isDeleting = true
+        attach(two, nil)
+        S.onVehicleDelete(one)
+    end,
+    ["reattachment elsewhere"] = function()
+        attach(two, nil)
+        assert(connectionOf(two) == tractor and connectionOf(tractor) == two, "an engine on its own keeps its leads")
+        attach(two, hauler)
+    end
+}
+local function restore()
+    one.isDeleting, two.attacher = nil, one
+    register({one, two})
+end
+for name, leave in pairs(ways) do
+    connect()
+    leave()
+    assertFree(name)
+    restore()
+end
+for name, clear in pairs({
+    first = function() E.clearExternalPowerConnection(tractor, two) end,
+    second = function() E.clearExternalPowerConnection(two, tractor) end,
+    vehicle = function() E.disconnectVehiclePower(two) end,
+    partner = function() E.disconnectVehiclePower(tractor) end
+}) do
+    connect()
+    two.attacher = hauler
+    clear()
+    assertFree("the stored ends are cleared, " .. name)
+    restore()
+end
 
 -- ----------------------------------------------------------
 --                    CHARGER CLAMPS AND LEADS
@@ -231,6 +298,49 @@ assert(H.handleJumperCablesActionServer(leads, "jumperInteract", two))
 assert(connectionOf(tractor) == two and connectionOf(two) == tractor and connectionOf(one) == nil)
 H.disconnectVehiclePower(two)
 assert(connectionOf(tractor) == nil and connectionOf(two) == nil and leads[handKey].connectedVehicleA == nil)
+
+-- The tools let go together with the connection, also of a clamp that waits for its partner.
+for name, leave in pairs(ways) do
+    if name == "reattachment elsewhere" then leave = function() attach(two, nil); attach(two, hauler) end end
+    assert(H.handleJumperCablesActionServer(clamps, "jumperInteract", two))
+    assert(clamps[handKey].connectedVehicleA == two)
+    leave()
+    assert(clamps[handKey].connectedVehicleA == nil, name .. " takes the charger off")
+    assertFree(name .. " with the charger")
+    restore()
+    assert(H.handleJumperCablesActionServer(leads, "jumperInteract", two))
+    leave()
+    assert(leads[handKey].connectedVehicleA == nil, name .. " takes a single clamp off")
+    restore()
+    assert(H.handleJumperCablesActionServer(leads, "jumperInteract", tractor))
+    assert(H.handleJumperCablesActionServer(leads, "jumperInteract", two))
+    leave()
+    assert(leads[handKey].connectedVehicleA == nil and leads[handKey].connectedVehicleB == nil)
+    assertFree(name .. " with the leads")
+    restore()
+end
+
+-- An ordinary machine that is hitched up while connected can be disconnected as well.
+tractor.getDistanceToNode = function() return 1 end
+assert(H.handleJumperCablesActionServer(clamps, "jumperInteract", tractor))
+attach(tractor, hauler)
+assert(E.isMobileChargerConnection(connectionOf(tractor), charger), "hitching an ordinary machine changes nothing")
+tether.getHandTool = function() return clamps end
+hit = tractor.rootNode
+ADS_MobileCharger.onCableStateChanged(clamps)
+tool, target = ADS_MobileCharger.getDisconnectTarget(player)
+assert(tool == clamps and target == tractor, "empty hands find the clamps on the hitched machine")
+tether.getHandTool = function() end
+hit = one.rootNode
+assert(H.handleJumperCablesActionServer(clamps, "jumperInteract", tractor))
+assert(clamps[handKey].connectedVehicleA == nil)
+assertFree("the hitched machine")
+attach(tractor, nil)
+
+-- A target far from the player is not aimed at through the housing.
+nodes[two.rootNode][1] = 28.5
+assert(aimLeads(clamps) == nil)
+nodes[two.rootNode][1] = 0
 
 -- The lead hangs from the housing, since the engine has no body of its own.
 if ADS_Cables == nil then dofile("scripts/items/ADS_Cables.lua") end
@@ -308,7 +418,7 @@ two.size = {width = 0.5, length = 0.5, height = 1}
 press()
 assert(testerSpec.target == two, "contact on the housing is accepted")
 press()
-two.root = nil
+two.attacher = nil
 ADS_BatteryTester.requestServer(tester, player, two, {3, 1, 0, 1, 0, 0})
 assert(testerSpec.target == nil, "but not once the engine has left it")
 

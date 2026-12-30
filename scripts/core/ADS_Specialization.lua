@@ -909,6 +909,7 @@ function AdvancedDamageSystem.registerEventListeners(vehicleType)
     SpecializationUtil.registerEventListener(vehicleType, "onFillUnitFillLevelChanged", AdvancedDamageSystem)
     SpecializationUtil.registerEventListener(vehicleType, "onPreDelete", AdvancedDamageSystem)
     SpecializationUtil.registerEventListener(vehicleType, "onDelete", AdvancedDamageSystem)
+    SpecializationUtil.registerEventListener(vehicleType, "onRootVehicleChanged", AdvancedDamageSystem)
     SpecializationUtil.registerEventListener(vehicleType, "onEnterVehicle", AdvancedDamageSystem)
     SpecializationUtil.registerEventListener(vehicleType, "onLeaveVehicle", AdvancedDamageSystem)
     SpecializationUtil.registerEventListener(vehicleType, "onUpdate", AdvancedDamageSystem)
@@ -1304,6 +1305,10 @@ function AdvancedDamageSystem:onPreDelete()
         ADS_Thermal.flushParked(self)
     end
     spec.engineBlockHeater = nil
+end
+
+function AdvancedDamageSystem:onRootVehicleChanged()
+    ADS_ServicePoints.onRootVehicleChanged(self)
 end
 
 function AdvancedDamageSystem:onDelete()

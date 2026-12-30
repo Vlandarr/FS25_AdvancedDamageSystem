@@ -31,7 +31,11 @@ local function newVehicle(name, x, markerX)
         size = {width = 6, length = 2.4, height = 2.9}, spec_AdvancedDamageSystem = {}, spec_motorized = {},
         getIsADSExcluded = function(self) return self.excluded == true end,
         getOwnerFarmId = function(self) return self.farmId end,
-        getRootVehicle = function(self) return self.root or self end,
+        getAttacherVehicle = function(self) return self.attacher end,
+        getRootVehicle = function(self)
+            local attacher = self.attacher
+            return attacher ~= nil and (attacher.getRootVehicle ~= nil and attacher:getRootVehicle() or attacher) or self
+        end,
         getFullName = function(self) return self.name end
     }
     objects[vehicle.rootNode] = vehicle
@@ -40,7 +44,7 @@ local function newVehicle(name, x, markerX)
 end
 local function newTwin(name, x)
     local first, second = newVehicle(name .. "1", x, -2), newVehicle(name .. "2", x, 2)
-    second.root = first
+    second.attacher = first
     return first, second
 end
 
@@ -139,7 +143,7 @@ refused("invalidTarget", one, {one, {rootNode = 1}})
 refused("invalidTarget", one, {one, {rootNode = 1, isDeleting = true, spec_AdvancedDamageSystem = {}}})
 refused("invalidElectricalTarget", one, {one}, {two})
 local implement = newVehicle("implement", 0)
-implement.root, implement.spec_AdvancedDamageSystem, implement.spec_AdvancedDamageSystemImplement = one, nil, {}
+implement.attacher, implement.spec_AdvancedDamageSystem, implement.spec_AdvancedDamageSystemImplement = one, nil, {}
 refused("invalidElectricalTarget", one, {one, implement}, {implement})
 equal((S.registerServiceAssembly(one)), false, "missing definition")
 equal((S.registerServiceAssembly(one, {targets = {one}})), false, "missing callback")
@@ -176,12 +180,24 @@ end
 
 -- Attachment decides: no registration is needed after a detach and reattach.
 assert(register(one, {one, two}, {one, two}))
-two.root = nil
+two.attacher = nil
 assert(not S.isServiceTarget(two) and S.getServiceAssemblyHost(two) == nil, "a detached engine is on its own")
 equal(S.resolveServiceTarget(two, player, {}), two, "the detached engine is an ordinary machine")
 equal(S.resolveServiceTarget(one, player, {}), nil, "the housing cannot name an engine that left")
-two.root = one
+two.attacher = one
 assert(S.isServiceTarget(two), "reattaching restores the target")
+
+-- Only an attachment to the host counts, not a place in the same vehicle train.
+local train = newVehicle("train", 0)
+one.attacher, two.attacher = train, train
+assert(one:getRootVehicle() == two:getRootVehicle() and not S.isServiceTarget(two), "two attachments of one tractor are not an assembly")
+equal(S.resolveServiceTarget(one, player, {}), nil, "the neighbour in the train cannot be chosen")
+two.attacher = one
+assert(S.isServiceTarget(two), "a towed machine keeps its engines")
+local adapter = newVehicle("adapter", 0)
+two.attacher, adapter.attacher = adapter, one
+assert(S.isServiceTarget(two), "an attachment in between is accepted")
+one.attacher, two.attacher = nil, one
 
 -- Connected leads leave before ADS stops addressing the attached engine.
 local released = {}
@@ -193,6 +209,15 @@ assert(#released == 2 and released[2] == two and not S.isServiceTarget(two))
 ADS_Electrical = nil
 
 -- Deletion, in either order, and the end of the mission.
+released = {}
+ADS_Electrical = {disconnectVehiclePower = function(vehicle) released[#released + 1] = vehicle end}
+assert(register(one, {one, two}, {one, two}))
+one.isDeleting = true
+assert(not S.isServiceTarget(two) and #released == 0)
+two.attacher = nil
+S.onVehicleDelete(one)
+assert(#released == 1 and released[1] == two, "a lookup during the deletion does not lose the leads to release")
+one.isDeleting, two.attacher, ADS_Electrical = nil, one, nil
 assert(register(one, {one, two}))
 S.onVehicleDelete(tractor)
 S.onVehicleDelete(two)
@@ -201,11 +226,11 @@ assert(register(one, {one, two}))
 S.onVehicleDelete(one)
 assert(not S.isServiceTarget(two), "the host's deletion ends its assembly")
 local shell, engine = {rootNode = 1}, newVehicle("engine", 0)
-engine.root = shell
+engine.attacher = shell
 assert(register(shell, {engine}) and S.isServiceTarget(engine), "the host itself need not be an ADS vehicle")
 shell.isDeleted = true
 assert(not S.isServiceTarget(engine))
-engine.root = one
+engine.attacher = one
 assert(register(one, {one, engine}), "a deleted host does not block its targets")
 S.resetServiceAssemblies()
 assert(not S.isServiceTarget(one))
@@ -278,6 +303,14 @@ two.excluded = true
 equal(look(two, one.rootNode), nil, "an excluded engine is not selected")
 equal(look(one, one.rootNode), nil, "its neighbour does not replace it, even at the neighbour's marker")
 two.excluded = nil
+
+-- A choice out of reach is not offered, and its neighbour does not replace it.
+local far = newVehicle("far", 28.5, 2)
+far.attacher = one
+assert(register(one, {one, two, far}, nil, function() return far end))
+equal(look(two, one.rootNode), nil, "a distant target cannot be selected at the housing")
+equal(hud.resolveServiceTarget(one, player), nil, "nor by the input at the housing")
+assert(register(one, {one, two}, {one, two}))
 
 -- An unavailable choice leaves the markers in charge.
 assert(register(one, {one, two}, nil, noop))

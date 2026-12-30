@@ -9,7 +9,8 @@
 -- Settle the connected target before changing supplies or removing clamps.
 -- Jumper leads release when their endpoints exceed the same range used to connect.
 -- Tools reach the battery of the root vehicle, or of an independent target of a
--- registered service assembly (getElectricalTarget).
+-- registered service assembly (getElectricalTarget). Disconnecting uses the stored
+-- ends instead, since a connected machine can be hitched to another one meanwhile.
 -- Only accepted charge and delivered electrical loads reach the grid meter.
 -- Grid charging follows the calendar through sleep and records the actual
 -- charge delivered on each side of a tariff boundary.
@@ -3737,8 +3738,17 @@ local function restoreLocalSupply(vehicle, spec)
     M.markDirty(vehicle)
 end
 
+local function isChargerEnd(vehicle, sourceObject)
+    if vehicle == nil then return false end
+    if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
+        return sourceObject ~= nil and ADS_ConsumablePack.getChargerSource(vehicle) == sourceObject
+    end
+    local spec = vehicle.spec_AdvancedDamageSystem
+    return spec ~= nil and isMobileChargerConnection(spec.externalPowerConnection, sourceObject)
+end
+
 function M.clearMobileChargerConnection(vehicle, sourceObject)
-    vehicle = M.getElectricalTarget(vehicle)
+    if not isChargerEnd(vehicle, sourceObject) then vehicle = M.getElectricalTarget(vehicle) end
 
     if ADS_ConsumablePack ~= nil and ADS_ConsumablePack.isPack(vehicle) then
         if not vehicle.isServer or ADS_ConsumablePack.getChargerSource(vehicle) ~= sourceObject then
@@ -3995,26 +4005,18 @@ function M.clearExternalPowerConnection(self, otherVehicle, duringSolve)
         return false
     end
 
-    local normalizedOther = M.getElectricalTarget(otherVehicle)
-
-    local currentConnection = spec.externalPowerConnection
-    if type(currentConnection) == "table" and currentConnection.object ~= nil then
-        currentConnection = currentConnection.object
-    end
-
-    if normalizedOther == nil then
-        normalizedOther = currentConnection
-    end
+    local connectedOther = normalizeExternalPowerConnection(spec.externalPowerConnection)
+        or M.getElectricalTarget(otherVehicle)
 
     -- Automatic disconnection is already inside the electrical update.
     -- Neither end can start another solve of this pair from here.
     if not duringSolve and AdvancedDamageSystem.flushInactiveSimulation ~= nil then
         AdvancedDamageSystem.flushInactiveSimulation(self)
-        AdvancedDamageSystem.flushInactiveSimulation(normalizedOther)
+        AdvancedDamageSystem.flushInactiveSimulation(connectedOther)
     end
     restoreLocalSupply(self, spec)
 
-    local otherSpec = normalizedOther ~= nil and normalizedOther.spec_AdvancedDamageSystem or nil
+    local otherSpec = connectedOther ~= nil and connectedOther.spec_AdvancedDamageSystem or nil
     if otherSpec ~= nil then
         local reverseConnection = otherSpec.externalPowerConnection
         if type(reverseConnection) == "table" and reverseConnection.object ~= nil then
@@ -4022,7 +4024,7 @@ function M.clearExternalPowerConnection(self, otherVehicle, duringSolve)
         end
 
         if reverseConnection == self then
-            restoreLocalSupply(normalizedOther, otherSpec)
+            restoreLocalSupply(connectedOther, otherSpec)
         end
     end
 

@@ -346,7 +346,8 @@ function ADS_MobileCharger.getDisconnectTarget(player)
         target = ADS_ServicePoints.resolveServiceTarget(target, player, disconnectContext)
         disconnectContext.current = target
     end
-    if ADS_Electrical ~= nil and ADS_Electrical.getElectricalTarget ~= nil then
+    -- A connected target stays itself, even if it was hitched up meanwhile.
+    if target ~= nil and connectedTools[target] == nil and ADS_Electrical ~= nil and ADS_Electrical.getElectricalTarget ~= nil then
         target = ADS_Electrical.getElectricalTarget(target)
     end
     local tool = target ~= nil and connectedTools[target] or nil

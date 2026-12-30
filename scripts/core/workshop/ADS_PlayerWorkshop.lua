@@ -1684,7 +1684,8 @@ local assemblyContext = {purpose = "service"}
 
 --- Client: the vehicle of the player's farm (or a listed UEY vehicle to
 --- inspect) closest to the player within the work zone, or nil. The targets of a
---- service assembly share one body, so distance cannot tell them apart.
+--- service assembly share one body, so distance cannot tell them apart; the one
+--- that is chosen has to be in the work zone itself.
 function M.findWorkVehicle(player, current)
     if player == nil then
         return nil
@@ -1708,6 +1709,8 @@ function M.findWorkVehicle(player, current)
         best = ADS_ServicePoints.resolveServiceTarget(host, player, assemblyContext)
         assemblyContext.current = nil
         if best == nil or not canWorkOn(player, best) then return nil end
+        local distance = ADS_Utils.getDistanceToVehicleBounds(best, x, y, z)
+        if distance == nil or distance > M.getWorkZone() then return nil end
     end
     return best
 end

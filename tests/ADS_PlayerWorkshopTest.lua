@@ -165,6 +165,7 @@ equal(ADS_PlayerWorkshop.findWorkVehicle(player), nil, "too far from every vehic
 dofile("scripts/core/ADS_ServicePoints.lua")
 local engineOne, engineTwo = newVehicle(50, 0), newVehicle(50, 0)
 engineTwo.getRootVehicle = function() return engineOne end
+engineTwo.getAttacherVehicle = engineTwo.getRootVehicle
 assert(ADS_ServicePoints.registerServiceAssembly(engineOne, {targets = {engineOne, engineTwo},
     resolve = function(host, who, context)
         local x = who:getPosition()
@@ -177,6 +178,10 @@ player.getPosition = function() return 52.5, 0, 0 end
 equal(ADS_PlayerWorkshop.findWorkVehicle(player), engineTwo, "the engine at the other side")
 player.getPosition = function() return 50, 0, 0 end
 equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), engineTwo, "the previous target reaches the callback")
+engineTwo.rootNode.x = 80
+equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), nil, "a target outside the work zone is refused, not replaced")
+engineTwo.rootNode.x = 50
+equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), engineTwo, "back in the work zone")
 engineTwo.getOwnerFarmId = function() return 2 end
 equal(ADS_PlayerWorkshop.findWorkVehicle(player, engineTwo), nil, "a foreign engine is refused, not replaced")
 ADS_ServicePoints = nil

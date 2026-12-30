@@ -1094,7 +1094,7 @@ function pointLook.select(look, player, camera, canUse, getAim, aimRadius, keepD
     local isAssembly = false
     if look.resolve ~= nil then direct, isAssembly = look.resolve(direct, player, node, hitX, hitY, hitZ) end
     if direct ~= nil and not direct.isDeleted and not direct.isDeleting and direct.rootNode ~= nil and direct.rootNode ~= 0
-        and (lookDistance == nil or pointLook.isNearby(direct, px, py, pz, config.DISPLAY_DISTANCE))
+        and ((lookDistance == nil and not isAssembly) or pointLook.isNearby(direct, px, py, pz, config.DISPLAY_DISTANCE))
         and canUse(direct, player) then
         if getGroup ~= nil then direct = getGroup(direct, player) end
         look.target = direct
@@ -1410,7 +1410,10 @@ end
 
 --- For input that starts from the game's own targeter: the same choice as the markers.
 function M.resolveServiceTarget(object, player, node)
-    return (pointLook.resolve(object, player, node))
+    local target, isAssembly = pointLook.resolve(object, player, node)
+    if not isAssembly then return target end
+    local x, y, z = getWorldTranslation(player.rootNode)
+    if pointLook.isNearby(target, x, y, z, ADS_Config.SERVICE_POINTS.DISPLAY_DISTANCE) then return target end
 end
 
 local function findTarget(player, camera, config)
