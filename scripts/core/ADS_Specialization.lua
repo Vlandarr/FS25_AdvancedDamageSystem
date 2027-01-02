@@ -3,7 +3,17 @@
 -- ==========================================================
 -- Maintenance and inspection results share a dirty flag, with independent
 -- per-connection revisions and retries so progress cannot restart inspection retries.
+-- The odometer shares the vehicle state flag but has its own update cadence.
 -- Held cab input selects glow plugs on a stopped diesel and fan reversal while running.
+-- Active starter audio follows voltage, mechanical resistance and firing cues.
+-- Only the local driver keeps an eligible diesel's silent start loop in the cab.
+-- Leaving the cab or saving ends any temporary physical start scenario.
+-- The diesel run-up voice survives the brief handoff to native engine audio.
+-- The server calculates missed strokes on the effects interval only during
+-- start stabilization, before handing idle back to normal effects. Listeners
+-- interpolate the brief RPM and engine sound response on presentation frames.
+-- Leaving the cab releases temporary starter tests and local SOC auditions.
+-- Cold diesel firing cues drive pitch and white exhaust on the same frame.
 -- Parked lubrication and battery storage share the same fractional calendar.
 -- Diesel tank changes are forwarded to the fuel thermal model on delivery.
 -- Player exclusion closes the current power interval before releasing native controls.
@@ -626,6 +636,10 @@ function AdvancedDamageSystem.initializeVehicleCapabilities(vehicle)
         end
     end
     capabilities.harvestProfile = ADS_VehicleProfile.detectHarvestProfile(vehicle, capabilities)
+    if vehicle.spec_mower ~= nil then
+        capabilities.mower = ADS_VehicleProfile.detectMowerProfile(vehicle)
+        if capabilities.mower ~= nil then AdvancedDamageSystem.enableWorkUnitLubrication(capabilities) end
+    end
 
     -- Horsepower and vehicle type are the only aspiration evidence FS25 provides.
     local hasTurbocharger, turbochargerSource = ADS_VehicleProfile.detectHasTurbocharger(vehicle, capabilities)
@@ -710,6 +724,9 @@ end
 source(g_currentModDirectory .. "scripts/core/ADS_Thermal.lua")
 source(g_currentModDirectory .. "scripts/core/ADS_Electrical.lua")
 source(g_currentModDirectory .. "scripts/core/ADS_Headers.lua")
+source(g_currentModDirectory .. "scripts/core/ADS_Mowers.lua")
+source(g_currentModDirectory .. "scripts/core/ADS_DieselFuel.lua")
+source(g_currentModDirectory .. "scripts/core/ADS_DieselStart.lua")
 source(g_currentModDirectory .. "scripts/core/ADS_VehiclePerformance.lua")
 source(g_currentModDirectory .. "scripts/core/ADS_GlowPlugs.lua")
 source(g_currentModDirectory .. "scripts/core/ADS_ExhaustPuffs.lua")
@@ -959,7 +976,7 @@ end
 -- of them. Count our own raises and remember what each connection has received
 -- instead of reading the ADS bits from the engine mask.
 local SYNC_GROUPS = {
-    "vehicleState", "thermal", "electrical", "consumables", "components", "breakdowns", "maintenance", "inspection"
+    "vehicleState", "odometer", "thermal", "electrical", "consumables", "components", "breakdowns", "maintenance", "inspection"
 }
 
 function AdvancedDamageSystem:onWriteStream(streamId, connection)
@@ -1034,7 +1051,8 @@ function AdvancedDamageSystem:onWriteUpdateStream(streamId, connection, dirtyMas
         local spec = self.spec_AdvancedDamageSystem
         local records = ADS_Utils.getSyncRecords(spec, connection, SYNC_GROUPS)
         local getSyncMask = ADS_Utils.getSyncMask
-        ADS_VehicleState.writeUpdateStream(self, streamId, getSyncMask(spec, records, "vehicleState"))
+        ADS_VehicleState.writeUpdateStream(self, streamId, getSyncMask(spec, records, "vehicleState"),
+            self.spec_drivable ~= nil and getSyncMask(spec, records, "odometer") ~= 0)
         ADS_Thermal.writeUpdateStream(self, streamId, getSyncMask(spec, records, "thermal"))
         ADS_Electrical.writeUpdateStream(self, streamId, getSyncMask(spec, records, "electrical"))
         ADS_Consumables.writeUpdateStream(self, streamId, getSyncMask(spec, records, "consumables"))
@@ -1101,6 +1119,9 @@ end
 function AdvancedDamageSystem:saveToXMLFile(xmlFile, key, usedModNames)
     log_dbg("saveToXMLFile called for vehicle:", self:getFullName(), "with key:", key)
     local spec = self.spec_AdvancedDamageSystem
+    -- A save can arrive while cranking. Restore the real bank before any
+    -- serializer looks at charge, component wear, faults or in-flight fuel.
+    if spec and spec.startSim then ADS_TestLabTools.resetStartSim(self) end
     -- Settle pending passive simulation without changing its scheduling mode.
     AdvancedDamageSystem.flushInactiveSimulation(self, true)
     if spec ~= nil and not AdvancedDamageSystem.getIsExclusionLockedByDefault(self) then
@@ -1312,6 +1333,7 @@ function AdvancedDamageSystem:onRootVehicleChanged()
 end
 
 function AdvancedDamageSystem:onDelete()
+    if AdvancedDamageSystem.starterDebug == self then AdvancedDamageSystem.starterDebug = nil end
     if ADS_RoomHeating and ADS_RoomHeating.active then ADS_RoomHeating.detach(self) end
     log_dbg("onDelete called for vehicle:", self:getFullName(), "ID:", self.uniqueId)
     ADS_ExhaustPuffs.release(self)
@@ -1353,6 +1375,9 @@ end
 
 function AdvancedDamageSystem:onEnterVehicle(isControlling)
     local spec = self.spec_AdvancedDamageSystem
+    if isControlling and spec and ADS_VehiclePerformance and ADS_VehiclePerformance.primeStarterAudio then
+        ADS_VehiclePerformance.primeStarterAudio(self)
+    end
     if spec == nil or not self.isServer or self:getIsADSExcluded() then
         return
     end
@@ -1367,9 +1392,12 @@ function AdvancedDamageSystem:onLeaveVehicle(wasEntered)
         return
     end
 
+    if spec.dieselStandby then ADS_Audio.discardDieselStandby(self) end
     -- Enterable already cleared the occupant, including on player deletion.
     -- wasEntered is false on the server when a remote driver leaves.
     resetDriverInput(self, spec)
+    if spec.startSim then ADS_TestLabTools.resetStartSim(self) end
+    if spec.starterTest or spec.starterPreview then ADS_VehiclePerformance.setStarterTest(self, nil) end
     spec.coldAutoStartDeferred = nil
     spec.lastBlinkingWarningMessage = ""
     spec.blinkingWarningTimer = 0
@@ -1912,6 +1940,16 @@ function AdvancedDamageSystem:onUpdate(dt, isActiveForInput, isActiveForInputIgn
         if spec.radiatorFanDust ~= nil then ADS_Consumables.releaseRadiatorFanDust(self) end
         if spec.radiatorFanAudio ~= nil then ADS_Consumables.releaseRadiatorFanAudio(self) end
         if spec.coolingFanAudio ~= nil then ADS_Consumables.releaseCoolingFanAudio(self) end
+        if spec.starterPreview then ADS_VehiclePerformance.stopStarterPreview(self) end
+        if spec.dieselMiss then ADS_DieselStart.clearMiss(self) end
+        if spec.dieselRunSound then ADS_Audio.stopDieselRunSound(self) end
+        if spec.dieselStandby then ADS_Audio.discardDieselStandby(self) end
+        spec.dieselAfterStart, spec.remoteDieselStart, spec.dieselIdleBlendMs = nil, nil, nil
+        spec.starterTail = nil
+        if spec.starterVoice ~= nil then
+            spec.coldCrankSound, spec.starterVoice = nil, nil
+            ADS_Audio.resetLoop(self, "vehicle.starterCranking")
+        end
         return
     end
 
@@ -1922,6 +1960,10 @@ function AdvancedDamageSystem:onUpdate(dt, isActiveForInput, isActiveForInputIgn
         ADS_VehiclePerformance.syncIgnitionLockInput(self, isActiveForInputIgnoreSelection)
     end
 
+    -- Pitch attacks and exhaust pulses can be shorter than one effects tick.
+    if spec.starterVoice or spec.starterPreview or spec.starterTail or spec.dieselRunSound then
+        ADS_VehiclePerformance.updateStarterSound(self, dt)
+    end
     local updateDelay = ADS_Config.SPECIALIZATION.UPDATE_DELAY
     spec.onUpdateTimer = spec.onUpdateTimer + dt
 
@@ -1977,15 +2019,23 @@ function AdvancedDamageSystem:onUpdate(dt, isActiveForInput, isActiveForInputIgn
         self:updateThermalSystems(updateDt)
     end
 
+    -- Keep the start model in control for the entire final effects tick.
+    -- A fresh catch must not inherit that tick, nor may an independent
+    -- shutdown leave a pending stroke to run against a stopped engine.
+    local running = self.isServer and spec.dieselAfterStart
     ADS_VehiclePerformance.updateActiveFunctions(self, updateDt)
+    if running and spec.dieselAfterStart == running then ADS_DieselStart.updateAfterStart(self, updateDt) end
 end
 
 function AdvancedDamageSystem:onPostUpdate(dt)
     local spec = self.spec_AdvancedDamageSystem
     local capabilities = spec and spec.adsVehicleCapabilities
     if not self.isClient or ADS_Utils.isHeadlessServer()
-        or (capabilities and capabilities.isElectricVehicle)
-        or ADS_ExhaustPuffs.skipDistantPresentation(self, dt) then return end
+        or (capabilities and capabilities.isElectricVehicle) then return end
+    -- Advance after the host has delivered this tick's misses, so a new one
+    -- cannot reset the envelope between the motor mix and the exhaust frame.
+    if spec and spec.dieselMiss then ADS_DieselStart.updateMiss(self, dt) end
+    if ADS_ExhaustPuffs.skipDistantPresentation(self, dt) then return end
     -- Independent puff positions must follow each rendered frame, after all
     -- vehicle specializations finish updating their transforms. Exhaust and
     -- fan dust share this path; controls retain the specialization interval.

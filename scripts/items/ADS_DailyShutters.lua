@@ -1,5 +1,8 @@
 -- The Daily and removable WB-600 share their on-foot controls and request event.
--- Both use compact station markers and yield to an open storage wheel.
+-- Both use compact station markers, suppress waves in groups and yield to an open storage wheel.
+-- Moving controls show native animation progress without taking focus. A blocked
+-- close highlights the visible tray, hook or equipment return point that clears it.
+-- A visible grip approached from the wrong side shows only a locator dot.
 -- Each vehicle owns its points and interlocks. Native AnimatedVehicle handles
 -- interpolation and positional sounds, including when the truck is parked.
 -- WB-600 design9 defaults to the installed crane. Without it, both control slots remain reserved.
@@ -56,13 +59,13 @@ local BED_POINTS = {
     {name = "workshopFluidShutter", side = 0, light = "skidBayLightRear"},
     {name = "workshopCargoTray", side = -1, requires = TOOLS_BAY, stow = "ads_daily_cargo_stow_first"},
     false, -- Keep the retired drawer control's slot in both streams.
-    {name = "workshopCraneWinch", side = 0, requires = CRANE, stow = "ads_sd_hook_raise",
+    {name = "workshopCraneWinch", side = 0, requires = CRANE, stow = "ads_sd_hook_raise_first",
         open = "ads_sd_hook_lower", close = "ads_sd_hook_raise"}
 }
 local REACH = 2.2
 local trucks, visible = {}, {}
 local carriers = {} -- store XML paths of vehicles with a BED_JOINTS mount
-local focus, focusedAt, glyph
+local focus, focusedAt, glyph, guide
 
 -- The workshop owns one reversible, replicated timeline. Each jack has
 -- two sliding stages and two telescoping rods. Both ends of the transverse
@@ -363,10 +366,12 @@ end
 
 local function isPointReady(point)
     local truck, prerequisite = point.truck, point.requires
-    if point.resumeOnLoad or truck:getIsAnimationPlaying(point.name) then return false end
+    if point.resumeOnLoad then return false end
     if point.layout and (truck[SPEC].autoFold or truck:getIsAnimationPlaying(BED_SUPPORTS)) then return false end
-    return prerequisite == nil or (isBayOpen(truck, prerequisite.index)
-        and not truck:getIsAnimationPlaying(prerequisite.name))
+    if prerequisite and (not isBayOpen(truck, prerequisite.index)
+        or truck:getIsAnimationPlaying(prerequisite.name)) then return false end
+    if truck:getIsAnimationPlaying(point.name) then return false, true end
+    return true
 end
 
 -- Native belt selection uses distance alone, so it would offer a ratchet
@@ -393,11 +398,12 @@ local function getBlockTextKey(point)
     if not point.open or point.index == CARGO_POINT then return nil end
     local truck = point.truck
     if point.dependent and isOut(point.dependent) then
-        return point.dependent.stow
+        return point.dependent.stow, point.dependent
     end
     local canClose = truck.adsCanCloseDailyServiceBay or (point.layout and ADS_FieldServiceSkid and ADS_FieldServiceSkid.canCloseServiceBay)
-    if canClose ~= nil and not canClose(truck, point.index) then
-        return "ads_daily_shutter_busy"
+    if canClose ~= nil then
+        local allowed, target = canClose(truck, point.index)
+        if not allowed then return "ads_daily_shutter_busy", target end
     end
 end
 
@@ -1048,7 +1054,7 @@ function M:onDelete()
     clearShelves(self[SPEC])
     if self.adsPowerOutlet ~= nil then ADS_PowerOutlet.onDelete(self) end
     trucks[self] = nil
-    if focus ~= nil and focus.truck == self then focus = nil end
+    if focus ~= nil and focus.truck == self then focus, guide = nil, nil end
     for i = #visible, 1, -1 do
         if visible[i].truck == self then table.remove(visible, i) end
     end
@@ -1188,22 +1194,25 @@ end
 
 -- Measure reach from the player's body, not the camera. The open grip is
 -- 2.36 m above ground; a sphere centred on the player's feet would lock it open.
-local function reachable(p, px, py, pz)
-    if p.node == nil or p.node == 0 then return false end
+-- In range from the other side, the HUD may show a dot for the grip.
+local function getPointReach(p, px, py, pz)
+    if not p or p.node == nil or p.node == 0 then return false end
     local x,y,z = worldToLocal(p.node, px, py, pz)
+    if x*x + z*z > REACH*REACH or y <= -3.2 or y >= 1.6 then return false end
+    local onApproachSide = true
     if p.layout then
         -- The grip travels with a rotated slat or tray. Check which side
         -- the player is on in bed axes, independent of the grip rotation.
         local lx, _, lz = worldToLocal(p.truck.rootNode, px, py, pz)
         local side = p.layout.side
-        if (side == 0 and lz >= -1.05) or (side ~= 0 and lx * side <= 1.0) then return false end
+        onApproachSide = side == 0 and lz < -1.05 or lx * side > 1.0
     elseif p.index == 5 then
-        if z >= 0 then return false end
+        onApproachSide = z < 0
     elseif (p.index == 1 or p.index == TOOLS_BAY or p.index == CARGO_POINT) and x <= 0
         or (p.index == 2 or p.index == 4) and x >= 0 then
-        return false
+        onApproachSide = false
     end
-    return x*x + z*z <= REACH*REACH and y > -3.2 and y < 1.6
+    return onApproachSide, not onApproachSide
 end
 
 local function unobstructed(p, cx, cy, cz, x, y, z)
@@ -1222,7 +1231,7 @@ local function requestServer(truck, player, index, open)
     if not p or not truck.isServer or open == p.open or not freeHands(player)
         or not canUse(truck, player) or not isPointReady(p) or getBlockTextKey(p) ~= nil then return end
     local x,y,z = getWorldTranslation(player.rootNode)
-    if not reachable(p, x,y,z) or not unobstructed(p, x,y+1.45,z, getWorldTranslation(p.node)) then
+    if not getPointReach(p, x,y,z) or not unobstructed(p, x,y+1.45,z, getWorldTranslation(p.node)) then
         return
     end
     move(p, open, open and 0 or 1)
@@ -1279,7 +1288,7 @@ local function interact(p, player)
     -- The camera projection is valid during HUD drawing. Reusing the last
     -- visible focus avoids projecting with a different render pass on input.
     if focusedAt == nil or g_time - focusedAt > 200 or not isPointReady(p)
-        or not canUse(p.truck, player) or not reachable(p, getWorldTranslation(player.rootNode)) then return false end
+        or not canUse(p.truck, player) or not getPointReach(p, getWorldTranslation(player.rootNode)) then return false end
     if getBlockTextKey(p) ~= nil then return true end
     if p.truck.isServer then
         requestServer(p.truck, player, p.index, not p.open)
@@ -1297,22 +1306,24 @@ local listener = {}
 
 function M.useFocus(player)
     if focus == nil or player == nil or player ~= g_localPlayer or not interact(focus, player) then return false end
-    focus = nil
+    focus, guide = nil, nil
     return true
+end
+
+function M.isReturnTarget(target)
+    return guide ~= nil and guide == target and g_time - focusedAt <= 200
+end
+
+local function actionKey(p)
+    if p.layout and p.layout.open then return p.open and p.layout.close or p.layout.open end
+    if p.index == CARGO_POINT then return p.open and "ads_daily_cargo_retract" or "ads_daily_cargo_extend" end
+    return p.open and "ads_daily_shutter_close" or "ads_daily_shutter_open"
 end
 
 function M.getFocusTitle(player)
     if focus == nil or player ~= g_localPlayer or g_time - focusedAt > 200 or not usableContext(player)
         or not isPointReady(focus) then return nil end
-    local blocked = getBlockTextKey(focus)
-    if blocked ~= nil then return g_i18n:getText(blocked) end
-    if focus.layout and focus.layout.open then
-        return g_i18n:getText(focus.open and focus.layout.close or focus.layout.open)
-    end
-    if focus.index == CARGO_POINT then
-        return g_i18n:getText(focus.open and "ads_daily_cargo_retract" or "ads_daily_cargo_extend")
-    end
-    return g_i18n:getText(focus.open and "ads_daily_shutter_close" or "ads_daily_shutter_open")
+    return g_i18n:getText(getBlockTextKey(focus) or actionKey(focus))
 end
 
 local function tile(file, column, row)
@@ -1321,17 +1332,30 @@ local function tile(file, column, row)
     return overlay
 end
 
-local function drawPoint(p, selected, title)
-    if not glyph then glyph = {tile("dailyShutters",0,0), tile("dailyShutters",1,0)} end
-    local icon = glyph[p.open and 2 or 1]
-    if p.layout and p.index == CRANE then
-        icon = "images/icons/workshop/workshop_symbol_light_crane.dds"
+local function pointIcon(p)
+    if p.layout and p.index == CRANE then return "images/icons/workshop/workshop_symbol_light_crane.dds" end
+    local offset = p.index == CARGO_POINT and 2 or p.index == WINCH and 4 or 0
+    -- In motion open is the destination. At rest the arrow advertises the next action.
+    local reverse = p.open ~= (p.motion ~= nil)
+    local index = offset + (reverse and 2 or 1)
+    glyph = glyph or {}
+    if not glyph[index] then
+        glyph[index] = tile(offset == 0 and "dailyShutters" or "serviceBayControls", reverse and 1 or 0, offset == 4 and 1 or 0)
     end
-    ADS_ServicePointHud.drawStationMarker(p.x, p.y, selected, icon, title)
+    return glyph[index]
+end
+
+local function movingTitle(p)
+    local key
+    if p.index == CARGO_POINT then key = p.open and "ads_daily_cargo_extending" or "ads_daily_cargo_retracting"
+    elseif p.index == WINCH then key = p.open and "ads_sd_hook_lowering" or "ads_sd_hook_raising"
+    elseif p.layout and p.index == CRANE then key = p.open and "ads_sd_crane_deploying" or "ads_sd_crane_folding"
+    else key = p.open and "ads_daily_shutter_opening" or "ads_daily_shutter_closing" end
+    return g_i18n:getText(key)
 end
 
 function listener:draw()
-    focus = nil
+    focus, guide = nil, nil
     local player = g_localPlayer
     if next(trucks) == nil or not usableContext(player) then return end
     local camera = g_cameraManager:getActiveCamera()
@@ -1339,16 +1363,27 @@ function listener:draw()
     local px,py,pz = getWorldTranslation(player.rootNode)
     local cx,cy,cz = getWorldTranslation(camera)
     local best, count = (ADS_ServicePointHud.getStationMarkerDiameter() * 0.5)^2, 0
+    local nearestMotion, motionDistance
     for truck in pairs(trucks) do
         local tx,ty,tz = getWorldTranslation(truck.rootNode)
         if (tx-px)^2+(ty-py)^2+(tz-pz)^2 < 72 and canUse(truck,player) then
             for _, p in ipairs(truck[SPEC].points) do
-                if p and reachable(p,px,py,pz) and isPointReady(p) then
-                    local distance = aim(p,camera,cx,cy,cz)
+                local reachable, previewOnly = getPointReach(p,px,py,pz)
+                if reachable or previewOnly then
+                    local ready, moving = isPointReady(p)
+                    local distance = (ready or moving) and aim(p,camera,cx,cy,cz)
                     if distance then
                         count = count+1
                         visible[count] = p
-                        if distance <= best then best,focus = distance,p end
+                        p.motion, p.blockText = nil, nil
+                        p.previewOnly = previewOnly or nil
+                        if moving and reachable then
+                            local time = truck:getAnimationTime(p.name)
+                            p.motion = math.max(0, math.min(1, p.open and time or 1 - time))
+                            if not motionDistance or distance < motionDistance then
+                                nearestMotion, motionDistance = p, distance
+                            end
+                        elseif reachable and distance <= best then best,focus = distance,p end
                     end
                 end
             end
@@ -1357,23 +1392,29 @@ function listener:draw()
     local title
     if focus then
         focusedAt = g_time
-        title = M.getFocusTitle(player)
+        local blocked
+        blocked, guide = getBlockTextKey(focus)
+        title = g_i18n:getText(actionKey(focus))
+        focus.blockText = blocked and g_i18n:getText(blocked) or nil
         local id = player.hands.spec_hands.pickUpActionEventId
         g_inputBinding:setActionEventActive(id, true)
-        g_inputBinding:setActionEventText(id, title)
+        g_inputBinding:setActionEventText(id, focus.blockText or title)
     end
     for i = 1, count do
         local p = visible[i]
-        drawPoint(p, p == focus, title)
+        local label = p == focus and title or not focus and p == nearestMotion and movingTitle(p) or nil
+        p.guided = not p.previewOnly and p == guide and p.motion == nil
+        local icon = not p.previewOnly and pointIcon(p) or nil
+        ADS_ServicePointHud.drawStationMarker(p.x, p.y, p == focus, icon, label, count > 1, p)
         visible[i] = nil
     end
 end
 
 function listener:deleteMap()
     if glyph then
-        for _, icon in ipairs(glyph) do icon:delete() end
+        for _, icon in pairs(glyph) do icon:delete() end
     end
-    glyph, focus, focusedAt = nil, nil, nil
+    glyph, focus, focusedAt, guide = nil, nil, nil, nil
     trucks, visible = {}, {}
 end
 

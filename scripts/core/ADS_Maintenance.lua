@@ -2671,6 +2671,9 @@ function M.getLubricationTarget(vehicle, targetId, expectedAttachmentId)
         if header ~= nil then return header, id end
     end
     if targetId == "implementJointLubrication" and vehicle ~= nil and vehicle.spec_AdvancedDamageSystem ~= nil then
+        if expectedAttachmentId == nil and ADS_Consumables.isConsumableApplicable(vehicle, targetId) then
+            return vehicle
+        end
         return M.getWorkshopFrontLoader(vehicle, expectedAttachmentId)
     end
     if expectedAttachmentId == nil then return vehicle end
@@ -6939,6 +6942,17 @@ function M.recordPreShiftInspection(vehicle, pointId)
         return rememberFields(vehicle, "consumables", id, {[field] = value}, verbal)
     end
     if pointId == "" then
+        if ADS_Mowers ~= nil and ADS_Mowers.getProfile(vehicle) ~= nil then
+            changed = rememberPoint("gearOil") or changed
+            if vehicle.spec_AdvancedDamageSystem ~= nil then
+                changed = rememberPoint("implementJointLubrication") or changed
+                changed = rememberPoint("implementChainLubrication") or changed
+                changed = rememberPoint("implementFasteners") or changed
+            else
+                changed = rememberPoint("hydraulicOil") or changed
+                changed = rememberPoint("hydraulicOilFilter") or changed
+            end
+        end
         if vehicle.spec_AdvancedDamageSystemImplement ~= nil then
             if ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
                 for _, id in ipairs(ADS_ServicePoints.HEADER_FLUID_KEYS) do changed = rememberPoint(id) or changed end
@@ -8531,7 +8545,7 @@ local function notifyFollowUpCancelled(charge)
     ADS_Hud.showNotification(string.format(
         g_i18n:getText("ads_ws_followup_cancelled_notification"),
         g_i18n:formatMoney(math.floor(charge), 0, true, false)
-    ), 6000)
+    ), 6000, nil, nil, "stopped")
 end
 
 -- Materializes the follow-up work of the work order once its inspection has

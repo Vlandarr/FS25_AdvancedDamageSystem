@@ -588,6 +588,14 @@ assert(Skid.getStorageDisplayMarker(v, player) == nil)
 assert(Skid.getStorageMarker(v, player) == nil)
 v:finish("workshopToolShutter")
 assert(Skid.getStorageMarker(v, player) == "workshopDrawerLocker")
+do
+    local oldPX = px
+    px = .9
+    local marker, _, previewOnly = Skid.getStorageDisplayMarker(v, player, true)
+    assert(marker == "workshopDrawerLocker" and previewOnly)
+    assert(Skid.getStorageMarker(v, player) == nil and Skid.getStorageDisplayMarker(v, player) == nil)
+    px = oldPX
+end
 assert(Skid.acceptsKind(v, "tool", player) and Skid.acceptsKind(v, "battery", player))
 assert(Skid.acceptsKind(v, "partsBox", player))
 assert(Skid.getStorageSlotCount(v) == ADS_Config.FIELD_SERVICE_SKID.CART_TOOL_SLOTS)
@@ -717,6 +725,7 @@ end
 -- The shutter listener uses the small station badge for both drawing and
 -- targeting. A tool wheel must retain the primary action while it is open.
 local offset, selected, openWheel, label = .021, false, nil, nil
+local previewSeen = false
 local markerZ, expectedTitle = .7385, "ads_daily_shutter_open"
 px, pz, g_time, g_screenAspectRatio = 1.6, .6, 1000, 1
 player.isControlled, player.hands = true, {spec_hands = {pickUpActionEventId = 42}}
@@ -738,11 +747,20 @@ local hud = ADS_ServicePointHud
 hud.getHandsEnabled = yes
 hud.getOpenCase = function() return openWheel end
 local draw = hud.drawStationMarker
-function hud.drawStationMarker(x, y, focused, icon, title)
-    draw(x, y, focused, icon) -- text rendering belongs to the game
+function hud.drawStationMarker(x, y, focused, icon, title, grouped, point)
+    if point.previewOnly then
+        assert(not focused and icon == nil and title == nil and point.motion == nil and not point.guided)
+        previewSeen = previewSeen or x == .5 + offset
+    end
+    if type(icon) == "table" then icon.height = nil end
+    draw(x, y, focused, icon, nil, grouped, point) -- text rendering belongs to the game
     if type(icon) == "table" then
-        local size = .039 * (focused and 1.12 or 1) * .59
-        assert(math.abs(icon.height - size) < 1e-6 and icon.width == icon.height)
+        if x == .75 and not point.motion then
+            assert(icon.height == nil, "peripheral shutter controls draw dots without their glyphs")
+        else
+            local size = .039 * ((focused or point.motion) and 1.12 or 1) * .59
+            assert(math.abs(icon.height - size) < 1e-6 and icon.width == icon.height)
+        end
     end
     if focused then
         assert(x == .5 + offset and title == expectedTitle)
@@ -783,6 +801,10 @@ assert(not selected and M.getFocusTitle(player) == nil)
 offset = .018
 drawListener:draw()
 assert(selected and label == "ads_daily_shutter_open" and M.getFocusTitle(player) == label)
+px, selected, label, offset = .9, false, nil, 0
+drawListener:draw()
+assert(previewSeen and not selected and not label and not M.getFocusTitle(player) and not M.useFocus(player))
+px, offset = 1.6, .018
 markerZ, selected = -.2725, false
 drawListener:draw()
 assert(not selected and M.getFocusTitle(player) == nil and not M.useFocus(player))
@@ -802,6 +824,67 @@ markerZ = -.2225
 openWheel, selected = v, false
 drawListener:draw()
 assert(not selected and not M.useFocus(player))
+do
+    -- Move the camera across the cargo side. A moving control remains visible
+    -- without ever taking the primary action, including on the return stroke.
+    openWheel, px, pz, markerZ = nil, -1.6, 0, 0
+    local oldWorld = getWorldTranslation
+    function getWorldTranslation(node)
+        if node == "workshopCargoTrayPoint" then return -1.1, 1.4, .4 end
+        if node == "workshopCranePoint" then return 0, 1.4, -1.3 end
+        if node == "workshopCraneWinchPoint" then return 0, 1.4, -1.4 end
+        return oldWorld(node)
+    end
+    local seen = {}
+    function hud.drawStationMarker(x, y, focused, icon, title, grouped, point)
+        seen[point.index] = {active = focused, title = title, progress = point.motion,
+            guided = point.guided, reason = point.blockText, icon = icon}
+    end
+    local function look(z)
+        markerZ, seen = z, {}
+        drawListener:draw()
+    end
+    look(0)
+    assert(seen[3].active and not seen[6] and M.useFocus(player))
+    v.time.workshopCargoShutter = .25
+    look(0)
+    assert(seen[3].progress == .25 and seen[3].title == "ads_daily_shutter_opening" and not seen[6])
+    assert(not seen[3].active and not M.getFocusTitle(player) and not M.useFocus(player))
+    v:finish("workshopCargoShutter")
+    look(.4)
+    assert(seen[6].title == "ads_daily_cargo_extend" and M.useFocus(player))
+    local extendIcon = seen[6].icon
+    v:finish("workshopCargoTray")
+    look(0)
+    assert(seen[3].title == "ads_daily_shutter_close" and seen[3].reason == "ads_daily_cargo_stow_first")
+    assert(seen[6].guided and seen[6].icon ~= extendIcon and label == seen[3].reason)
+    assert(M.useFocus(player) and not v:getIsAnimationPlaying("workshopCargoShutter"))
+    look(.4)
+    assert(not seen[6].guided and M.useFocus(player))
+    v.time.workshopCargoTray = .25
+    look(.4)
+    assert(seen[6].progress == .75 and seen[6].title == "ads_daily_cargo_retracting" and not M.useFocus(player))
+    v:finish("workshopCargoTray")
+    look(0)
+    assert(not seen[3].reason and not seen[6].guided and M.useFocus(player))
+    v:finish("workshopCargoShutter")
+    px, pz = 0, -1.8
+    look(-1.4)
+    assert(seen[8].title == "ads_sd_hook_lower" and M.useFocus(player))
+    v:finish("workshopCraneWinch")
+    look(-1.3)
+    assert(seen[4].reason == "ads_sd_hook_raise_first" and seen[8].guided)
+    assert(M.useFocus(player) and not v:getIsAnimationPlaying("workshopCrane"))
+    look(-1.4)
+    assert(seen[8].title == "ads_sd_hook_raise" and M.useFocus(player))
+    v.time.workshopCraneWinch = .6
+    look(-1.4)
+    assert(seen[8].title == "ads_sd_hook_raising" and seen[8].progress == .4 and not seen[8].guided)
+    v:finish("workshopCraneWinch")
+    look(-1.3)
+    assert(not seen[4].reason and seen[4].title == "ads_skid_crane_fold")
+    getWorldTranslation = oldWorld
+end
 drawListener:deleteMap()
 
 g_dedicatedServer = {}

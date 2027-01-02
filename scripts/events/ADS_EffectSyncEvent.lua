@@ -1,7 +1,22 @@
 -- Effect packets keep their wire layout; runtime fields share one application
 -- path, while per-effect handlers perform only the related vehicle actions.
--- The driver predicts starter input. The server relays both crank types to
--- observers, who never submit a release or a start.
+-- Physical diesel attempts use the server's admission checks. A stale
+-- prediction cannot start a second crank while the server owns the shaft.
+-- Observers never submit a release or a start.
+-- Reject an unpowered prediction before publishing a starter loop or wear.
+-- The driver also receives the authoritative pitch. Pitch corrections never
+-- write runtime status, countdowns or the simulated electrical supply.
+-- Physical starts pack recent combustion pulses into RPM updates. A join
+-- snapshot carries continuous state only, so spent pulses are never replayed.
+-- Negative STARTER_PITCH rpm means the starter has disengaged. The absolute
+-- speed and subsequent pulses describe combustion until PASSED or IDLE.
+-- DIESEL_PHASE suspends the legacy idle wave. END carries the return
+-- interval, so listeners can fade locally without per-frame events.
+-- DIESEL_MISS conveys one short RPM dip and its unburned dose after ON.
+-- AFTER_START only warns the driver. Native OFF already stops the motor.
+-- Like starter strokes, it is not replayed for newly connected listeners.
+-- STARTER_SOOT RELEASE carries the final fueled cranking time on live
+-- disengagement. A direct retry only updates the pending native burst.
 -- Only the current cab driver may send starter requests, including contractors
 -- from a different farm. The host checks its local driver at the input binding.
 
@@ -31,7 +46,9 @@ local EFFECT_HANDLERS = {}
 local STATUS_FIELDS = { { "status" } }
 local TIMED_FIELDS = { { "status" }, { "timer" } }
 local RUNTIME_FIELDS = {
-    ENGINE_HARD_START_MODIFIER = { { "status" }, { "timer" }, { "currentCount", "extraInt" } },
+    -- PASSED extraInt includes retained cranking ms for the exhaust only.
+    ENGINE_HARD_START_MODIFIER = { { "status" }, { "timer" },
+        { "currentCount", "extraInt", function(event) return event.status ~= "PASSED" end } },
     ENGINE_FAILURE = STATUS_FIELDS,
     PTO_AUTO_DISENGAGE_CHANCE = STATUS_FIELDS,
     GEAR_SHIFT_FAILURE_CHANCE = TIMED_FIELDS,
@@ -66,6 +83,10 @@ end
 
 
 EFFECT_HANDLERS.ENGINE_STALLS_CHANCE = function(event, vehicle)
+    if event.status == "AFTER_START" then
+        ADS_VehiclePerformance.notifyAfterStartStall(vehicle)
+        return
+    end
     if vehicle.stopMotor ~= nil then
         vehicle:stopMotor()
     end
@@ -75,23 +96,26 @@ EFFECT_HANDLERS.ENGINE_STALLS_CHANCE = function(event, vehicle)
 end
 
 
-local function receiveStarterRequest(event, vehicle, spec, runtime, connection)
+local function receiveStarterRequest(event, vehicle, spec, runtime)
     -- Releases arrive through StartButtonEvent. Ignore a late crank after release.
-    if not spec.startButtonHeld then return end
+    if not spec.startButtonHeld or spec.starterStalled or spec.physicalStarterReleased then return end
+    local hard = spec.effectRuntime and spec.effectRuntime.ENGINE_HARD_START_MODIFIER
+    local failed = spec.effectRuntime and spec.effectRuntime.ENGINE_FAILURE
+    if (hard and hard.status ~= "IDLE") or (failed and failed.status == "CRANKING") then return end
     if event.effectId == "ENGINE_HARD_START_MODIFIER" and event.status == "ATTEMPT" then
-        -- Only the server knows whether preheating removed the delay.
+        -- The server knows current heat, fuel supply and terminal faults.
         if vehicle:getCanMotorRun() then vehicle:startMotor(false) end
         return
     end
     if event.status ~= "CRANKING" or runtime == nil or runtime.status ~= "IDLE" then return end
+    if spec.batterySoc ~= nil and ADS_VehiclePerformance.rejectUnpoweredStarterRequest(vehicle, event.effectId) then return end
     runtime.status = "CRANKING"
-    runtime.preCrankVoltageV = nil
     if event.effectId == "ENGINE_HARD_START_MODIFIER"
         and ADS_VehiclePerformance.beginStarterAttempt(vehicle, true) then
         ADS_Factors.recordEvent(vehicle, "starterAttempt", 1)
     end
 
-    broadcastEffect(ADS_EffectSyncEvent.new(vehicle, event.effectId, "CRANKING", 0, 0, 0), connection)
+    ADS_VehiclePerformance.syncStarterPitch(vehicle, event.effectId, runtime, true)
 end
 
 EFFECT_HANDLERS.BREAKDOWN_SOUND = function(event, vehicle)
@@ -104,6 +128,48 @@ end
 
 -- Server-only presentation packets reuse this event's existing wire layout.
 -- Periodic snapshots also catch clients that began observing mid-cycle.
+EFFECT_HANDLERS.COLD_CRANK_SOUND = function(event, vehicle)
+    if not vehicle.isServer then
+        ADS_VehiclePerformance.receiveColdCrankSound(vehicle, event.timer, event.extraInt, event.extraFloat,
+            event.status, event.effectId == "STARTER_FAULT_SOUND")
+    end
+end
+EFFECT_HANDLERS.STARTER_FAULT_SOUND = EFFECT_HANDLERS.COLD_CRANK_SOUND
+
+EFFECT_HANDLERS.STARTER_PROGRESS = function(event, vehicle)
+    if not vehicle.isServer then
+        ADS_VehiclePerformance.receiveCrankProgress(vehicle, event.extraInt, event.timer, event.extraFloat)
+    end
+end
+
+EFFECT_HANDLERS.STARTER_PITCH = function(event, vehicle)
+    if vehicle.isServer then return end
+    local mist = event.extraInt % 32
+    ADS_VehiclePerformance.receiveStarterSound(vehicle, event.status, "PITCH", false, event.extraFloat,
+        nil, event.timer ~= 0 and event.timer or nil, mist > 0 and mist or nil)
+    if event.extraInt >= 32 then ADS_VehiclePerformance.receiveStarterPulses(vehicle, math.floor(event.extraInt / 32)) end
+end
+
+EFFECT_HANDLERS.DIESEL_PHASE = function(event, vehicle, spec)
+    if vehicle.isServer then return end
+    if event.status == "BEGIN" then
+        spec.remoteDieselStart, spec.dieselIdleBlendMs = true, nil
+    elseif event.status == "END" and spec.remoteDieselStart then
+        spec.remoteDieselStart = nil
+        ADS_DieselStart.beginHandoff(vehicle, event.timer)
+    end
+end
+
+EFFECT_HANDLERS.DIESEL_MISS = function(event, vehicle)
+    if not vehicle.isServer then ADS_DieselStart.receiveMiss(vehicle, event.timer, event.extraInt, event.extraFloat) end
+end
+
+EFFECT_HANDLERS.STARTER_SOOT = function(event, vehicle)
+    if not vehicle.isServer then
+        ADS_ExhaustPuffs.receiveStarterSoot(vehicle, event.extraInt, event.status == "RELEASE")
+    end
+end
+
 EFFECT_HANDLERS.RADIATOR_FAN_DUST = function(event, vehicle)
     ADS_Consumables.receiveRadiatorFanPresentation(vehicle, event.status, event.timer, event.extraInt, event.extraFloat)
 end
@@ -170,6 +236,9 @@ EFFECT_HANDLERS.ENGINE_HESITATION_CHANCE = function(event, vehicle, spec, runtim
         return
     end
 
+    -- Only a filtered start-phase winner needs its own interruption profile.
+    runtime.duration = event.extraInt > 0 and event.extraInt or nil
+    runtime.amplitude = runtime.duration and event.extraFloat or nil
     local cruiseState = vehicle:getCruiseControlState()
     if cruiseState ~= 0 then
         runtime.cruiseState = cruiseState
@@ -247,11 +316,11 @@ function ADS_EffectSyncEvent:run(connection)
     local runtime = ADS_VehiclePerformance.getEffectRuntime(vehicle, self.effectId)
     if self.effectId == "ENGINE_HARD_START_MODIFIER" or self.effectId == "ENGINE_FAILURE" then
         if isFromClient then
-            receiveStarterRequest(self, vehicle, spec, runtime, connection)
+            receiveStarterRequest(self, vehicle, spec, runtime)
             return
         elseif self.status == "ATTEMPT" or vehicle.isServer then
             return
-        elseif ADS_VehiclePerformance.receiveStarterSound(vehicle, self.effectId, self.status) then
+        elseif ADS_VehiclePerformance.receiveStarterSound(vehicle, self.effectId, self.status, false, self.extraFloat, self.extraInt) then
             return
         end
     end

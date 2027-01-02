@@ -330,6 +330,12 @@ hit = tractor.rootNode
 ADS_MobileCharger.onCableStateChanged(clamps)
 tool, target = ADS_MobileCharger.getDisconnectTarget(player)
 assert(tool == clamps and target == tractor, "empty hands find the clamps on the hitched machine")
+local canStore, storeTarget = H.canStoreMobileCharger, nil
+H.canStoreMobileCharger = function() return true end
+clamps.handleJumperCablesActionServer = function(_, state, vehicle) storeTarget = state == "jumperStore" and vehicle or nil end
+H.requestParkedChargerAction(clamps, "jumperStore", tractor)
+assert(storeTarget == tractor, "the charger takes its clamps back from the hitched machine")
+H.canStoreMobileCharger, clamps.handleJumperCablesActionServer = canStore, nil
 tether.getHandTool = function() end
 hit = one.rootNode
 assert(H.handleJumperCablesActionServer(clamps, "jumperInteract", tractor))

@@ -1,4 +1,7 @@
 -- Glow plugs and intake grids share the same held input and cold-start curve.
+-- The diesel cylinder model reads actual stored heat at engagement. The
+-- RPM assistance curve controls the cold marker and starting speed threshold.
+-- Legacy timed starts keep the original duration-based efficiency separately.
 -- Both show READY. Only the intake grid pulses, and only before the first crank.
 -- glowPlugActive tracks the two visible phases. Electrical cutoff and residual
 -- heat have independent deadlines that survive a quick stop and restart.
@@ -11,13 +14,14 @@
 -- Remote drivers request a cycle even with a flat battery. Only the server
 -- knows whether jumper cables or a mobile charger can supply the heater.
 -- Timing is in mission milliseconds (independent of calendar acceleration).
--- The electrical solve supplies loaded voltage. Once power is off, cooling
+-- The electrical solve supplies loaded voltage and the fraction of demand
+-- actually served. A power-limited cycle retains its heat without signalling
+-- READY or starting grid maintenance. Once power is off, cooling
 -- is evaluated lazily on the next request or crank, with no parked timer.
 ADS_GlowPlugs = ADS_GlowPlugs or {}
 
 local M = ADS_GlowPlugs
 local cfg = ADS_Config.COMPONENTS.GLOW_PLUGS
-local cold = ADS_Config.RUNTIME_STATES.COLD_ENGINE
 
 local function nowMs()
     return (g_currentMission ~= nil and g_currentMission.time) or g_time or 0
@@ -160,7 +164,7 @@ function M.start(vehicle)
         + (1 - config.FAILURE_LOSS_MIN) * (failure.breakdownProgress or 0)) or 0
     local state = {
         intake = intake,
-        startedAt = now, sampledAt = now, durationMs = duration * (1 + delay) * 1000,
+        startedAt = now, sampledAt = now, nominalSeconds = duration, durationMs = duration * (1 + delay) * 1000,
         currentA = config.CURRENT_A * math.max(1 - failedShare, 0),
         capacity = 1 - loss, previous = previous, heat = previous, lostHeatingMs = 0
     }
@@ -183,17 +187,20 @@ local function stop(vehicle, spec, now)
     if state.stoppedAt == nil then
         local endMs = state.startedAt + state.durationMs
         state.stoppedAt = math.min(now, state.intake and state.readyUntil or endMs)
-        if now < endMs then
+        if now < endMs or (state.intake and state.insufficientPower) then
             -- An interrupted cycle keeps only the heat already gained. Plugs
             -- retain it briefly. The grid never entered its maintenance phase.
             local config = state.intake and ADS_Config.COMPONENTS.INTAKE_HEATER or cfg
-            state.readyUntil = now + (state.intake and 0 or cfg.HOLD_SECONDS * 1000)
+            state.readyUntil = math.min(now, endMs) + (state.intake and 0 or cfg.HOLD_SECONDS * 1000)
             state.coolUntil = state.readyUntil + config.COOL_SECONDS * 1000
         end
     end
     spec.glowPlugActive = false
     spec.glowPlugReady = false
     ADS_GlowPlugEvent.sync(vehicle)
+    if state.insufficientPower then
+        ADS_GlowPlugEvent.warnDriver(vehicle, "ads_preheat_insufficient_power")
+    end
 end
 
 function M.reset(vehicle)
@@ -205,14 +212,19 @@ end
 
 -- Integrate only the elapsed part of this cycle, including on early cranking.
 -- Reheating retains existing heat and approaches a limited extra reserve.
-local function sample(spec, state, now)
+function M.sampleSupply(spec, now)
+    local state = spec.glowPlugCycle
+    if state == nil then return end
     local endMs = state.startedAt + state.durationMs
-    if state.sampledAt >= endMs then return endMs end
+    if state.sampledAt >= endMs or now <= state.sampledAt then return endMs end
     local config = state.intake and ADS_Config.COMPONENTS.INTAKE_HEATER or cfg
     local untilMs = math.min(now, endMs)
     local elapsed = math.max(untilMs - state.sampledAt, 0)
     local voltage = spec.rawSystemVoltageV or spec.batteryTerminalVoltageV or 0
-    local supply = math.clamp((voltage - config.NO_HEAT_V) / (config.FULL_HEAT_V - config.NO_HEAT_V), 0, 1)
+    local voltageFactor = math.clamp((voltage - config.NO_HEAT_V) / (config.FULL_HEAT_V - config.NO_HEAT_V), 0, 1)
+    -- The bus shares a shortfall proportionally between consumers. Its
+    -- open-circuit voltage alone can look healthy even with a flat battery.
+    local supply = voltageFactor * (spec.busServedRatio or 1)
     -- Integrate only the loss. Subtracting two mission timestamps to recover
     -- a fractional cycle length can otherwise leave a phantom cranking delay.
     state.lostHeatingMs = state.lostHeatingMs + elapsed * (1 - supply)
@@ -221,19 +233,38 @@ local function sample(spec, state, now)
     local elapsedMs = untilMs == endMs and state.durationMs or untilMs - state.startedAt
     local fraction = math.clamp((elapsedMs - state.lostHeatingMs) / state.durationMs, 0, 1)
     state.heat = state.previous + math.max(target - state.previous, 0) * fraction
+    if untilMs == endMs and state.currentA > 0 and fraction < cfg.MIN_READY_SUPPLY then
+        state.insufficientPower = true
+    end
     return endMs
 end
 
--- The runtime state checks stored heat without interrupting an active cycle.
-function M.getStoredEfficiency(vehicle, deficit)
+-- Sample the heater itself, independently of the legacy delay curves. A grid
+-- heats the intake air while glow plugs provide a local ignition source.
+function M.getStoredHeat(vehicle)
     local state = vehicle.spec_AdvancedDamageSystem.glowPlugCycle
-    if state == nil or not cycleMatches(vehicle, state) or deficit <= 0 then return 0 end
-    local heat = residual(state, nowMs())
+    if state == nil or not cycleMatches(vehicle, state) then return 0, false end
+    return residual(state, nowMs()), state.intake == true, state.nominalSeconds, state.heat
+end
+
+-- The runtime state checks stored heat without interrupting an active cycle.
+function M.getStoredEfficiency(vehicle, deficit, physical)
+    if deficit <= 0 then return 0 end
+    local heat = M.getStoredHeat(vehicle)
     if heat <= 0 then return 0 end
-    local base = ADS_VehiclePerformance.getColdStartCurveValue(deficit, cold.SECONDS)
-    if base <= 0 then return 0 end
-    local heated = ADS_VehiclePerformance.getColdStartCurveValue(deficit, cfg.HEATED_CRANK_SECONDS)
-    local normal = 1 - heated / base
+    local normal
+    if physical then
+        local remaining = ADS_VehiclePerformance.getColdStartCurveValue(deficit, cfg.COLD_RPM_REMAINDER)
+        if remaining > 0 and not ADS_Electrical.hasElectronicEngineControl(vehicle) then
+            remaining = remaining * cfg.MECHANICAL_RPM_REMAINDER_SCALE
+        end
+        normal = 1 - remaining
+    else
+        local base = ADS_VehiclePerformance.getUnheatedDieselCrankSeconds(vehicle, deficit)
+        if base <= 0 then return 0 end
+        local heated = ADS_VehiclePerformance.getColdStartCurveValue(deficit, cfg.HEATED_CRANK_SECONDS)
+        normal = 1 - heated / base
+    end
     -- Extra heat from a repeat can only remove part of the remaining penalty.
     return normal * math.min(heat, 1) + (1 - normal) * math.max(heat - 1, 0)
 end
@@ -242,14 +273,23 @@ function M.update(vehicle)
     local spec = vehicle.spec_AdvancedDamageSystem
     if not vehicle.isServer or not spec.glowPlugActive then return end
     local state = spec.glowPlugCycle
-    if not cycleMatches(vehicle, state) or vehicle:getIsADSExcluded() or vehicle:isUnderService()
-        or powerWarning(vehicle, spec) ~= nil then
+    if not cycleMatches(vehicle, state) or vehicle:getIsADSExcluded() or vehicle:isUnderService() then
         M.reset(vehicle)
         return
     end
     local now = nowMs()
-    local endMs = sample(spec, state, now)
-    if vehicle:getIsMotorStarted() or isStarting(vehicle, spec) then
+    local warning = powerWarning(vehicle, spec)
+    if warning then
+        if warning == "ads_breakdowns_dead_battery_message" and not spec.glowPlugReady then
+            state.insufficientPower = true
+            stop(vehicle, spec, now)
+        else
+            M.reset(vehicle)
+        end
+        return
+    end
+    local endMs = M.sampleSupply(spec, now)
+    if state.insufficientPower or vehicle:getIsMotorStarted() or isStarting(vehicle, spec) then
         stop(vehicle, spec, now)
         return
     end
@@ -265,21 +305,24 @@ function M.update(vehicle)
     -- a zero-duration hard-start sound when the driver sees the signal.
     if spec.activeBreakdowns.COLD_ENGINE then
         local deficit = ADS_VehiclePerformance.getColdStartDeficit(vehicle)
-        if M.getStoredEfficiency(vehicle, deficit) >= 1 then vehicle:removeBreakdown("COLD_ENGINE") end
+        if M.getStoredEfficiency(vehicle, deficit, true) >= 1 then vehicle:removeBreakdown("COLD_ENGINE") end
     end
 end
 
-function M.getStartEfficiency(vehicle)
+function M.getStartEfficiency(vehicle, physical)
     local spec = vehicle.spec_AdvancedDamageSystem
     local state = spec.glowPlugCycle
     if state == nil or not cycleMatches(vehicle, state) then return 0 end
     local now = nowMs()
     if spec.glowPlugActive then
-        sample(spec, state, now)
+        if now > state.sampledAt and not spec.glowPlugReady then
+            ADS_Electrical.flushElectricalInterval(vehicle)
+            M.sampleSupply(spec, now)
+        end
         stop(vehicle, spec, now)
     end
     local deficit, diesel = ADS_VehiclePerformance.getColdStartDeficit(vehicle)
-    return diesel and M.getStoredEfficiency(vehicle, deficit) or 0
+    return diesel and M.getStoredEfficiency(vehicle, deficit, physical) or 0
 end
 
 -- A native start can bypass the ADS crank handler entirely. A quick shutdown
@@ -288,10 +331,10 @@ function M.onMotorStateChanged(vehicle, previous, current)
     local spec = vehicle.spec_AdvancedDamageSystem
     local state = spec.glowPlugCycle
     if current == MotorState.STARTING or current == MotorState.ON then
-        if spec.glowPlugActive then M.getStartEfficiency(vehicle) end
+        if spec.glowPlugActive then M.getStartEfficiency(vehicle, true) end
     elseif (previous == MotorState.STARTING or previous == MotorState.ON)
         and (current == MotorState.OFF or current == MotorState.IGNITION)
-        and not spec.glowPlugActive and state.heat > 0 and nowMs() < state.readyUntil
+        and not spec.glowPlugActive and not state.insufficientPower and state.heat > 0 and nowMs() < state.readyUntil
         and state.sampledAt >= state.startedAt + state.durationMs
         and cycleMatches(vehicle, state) and isStopped(vehicle) then
         local deficit, diesel = ADS_VehiclePerformance.getColdStartDeficit(vehicle)

@@ -22,6 +22,7 @@
 -- The inspection marker uses the vehicle's bounds center, including size offsets.
 -- Tractor service regions keep outlets and screw-on filters inside the estimated
 -- housings; lower offsets govern reach. Geometry is built once, never per frame.
+-- The HUD can preview the same access geometry with a margin before actual reach.
 -- Engine diagnostics use the native aggregate or the centre of its inferred bay.
 -- The engine offset follows its frame and needs no service-access collision probes.
 -- Tractor shop categories also enable inferred geometry for custom vehicle types,
@@ -2167,8 +2168,92 @@ local function getHeaderServiceOffset(vehicle, key, role)
     return marker
 end
 
+-- Mower anchors use the native drive housing and hinge mappings where known.
+-- Keep moving assemblies in their own frame so markers follow folding.
+local mowerPoints = {
+    housingKey = "servicePoints.implementBearingLubricationNode",
+    jointKey = "servicePoints.implementJointLubricationNode",
+    heights = {drain = 0.18, fill = 0.5, filter = 0.40, joint = 0.60, bearing = 0.45, chain = 0.65, fasteners = 0.72},
+    sideShares = {drain = -0.22, fill = -0.22, filter = 0.15, joint = 0.2, bearing = -0.42, chain = 0.42, fasteners = 0.36}
+}
+
+function mowerPoints.has(vehicle)
+    return ADS_Mowers ~= nil and ADS_Mowers.getProfile(vehicle) ~= nil
+end
+
+function mowerPoints.hasFluid(vehicle, key)
+    return mowerPoints.has(vehicle) and (key == "gearOil"
+        or vehicle.spec_AdvancedDamageSystemImplement ~= nil and (key == "hydraulicOil" or key == "hydraulicOilFilter"))
+end
+
+-- Timed work on a working unit keeps its original mounting and access.
+function M.getWorkingUnitServiceMount(vehicle)
+    if mowerPoints.has(vehicle) then
+        return vehicle.getAttacherVehicle ~= nil and vehicle:getAttacherVehicle() or vehicle
+    end
+    return ADS_Headers ~= nil and ADS_Headers.getServiceMount(vehicle) or nil
+end
+
+function M.isWorkingUnitServiceMountCurrent(vehicle, mount)
+    if mowerPoints.has(vehicle) then return M.getWorkingUnitServiceMount(vehicle) == mount end
+    return ADS_Headers ~= nil and ADS_Headers.isServiceMountCurrent(vehicle, mount)
+end
+
+function mowerPoints.get(vehicle, key, role)
+    if not mowerPoints.has(vehicle) or vehicle.isDeleted or vehicle.rootNode == nil or vehicle.rootNode == 0
+        or not ADS_Consumables.isConsumableApplicable(vehicle, key) then return nil end
+    local points = getExteriorOffsets(vehicle, "mower:" .. role)
+    local point = points[key]
+    if point ~= nil then return point end
+    local catalogNode = role == "joint" and mowerPoints.jointKey or mowerPoints.housingKey
+    local names = vehicle.i3dMappings or {}
+    local authored
+    local hydraulic = key == "hydraulicOil" or key == "hydraulicOilFilter"
+    if role == "fill" then authored = hydraulic and names.adsHydraulicOilFill or (not hydraulic and names.adsGearOilFill)
+    elseif role == "drain" then authored = hydraulic and names.adsHydraulicOilDrain or (not hydraulic and names.adsGearOilDrain)
+    elseif role == "filter" then authored = names.adsHydraulicOilFilterBody
+    elseif role == "joint" then authored = names.adsGreaseFrameJoints
+    elseif role == "fasteners" then authored = names.adsFasteners
+    elseif role == "chain" then authored = names.adsImplementChainLubricationGrease
+    else authored = names.adsGreaseToolBearings end
+    if authored and authored.nodeId ~= nil and authored.nodeId ~= 0
+        and (entityExists == nil or entityExists(authored.nodeId)) then
+        point = {0, 0, 0, node = authored.nodeId}
+    else
+        local markerPath = role == "fill" and fluidAccessCatalogPaths[key] or role == "drain" and drainCatalogPaths[key]
+        point = markerPath and ADS_VehicleProfile.getObjectCatalogValue(vehicle, markerPath) or nil
+        if role == "filter" then
+            local filler = ADS_VehicleProfile.getObjectCatalogValue(vehicle, fluidAccessCatalogPaths.hydraulicOil)
+            if filler ~= nil then point = {filler[1] - 0.43, filler[2] - 0.14, filler[3]} end
+        end
+        local mappingName = not hydraulic and ADS_VehicleProfile.getObjectCatalogValue(vehicle, catalogNode)
+        local mapping = mappingName and names[mappingName]
+        local anchor = mapping and mapping.nodeId
+        if point == nil and anchor ~= nil and anchor ~= 0
+            and (entityExists == nil or entityExists(anchor)) and localToLocal ~= nil then
+            local x, y, z = localToLocal(anchor, vehicle.rootNode, 0, 0, 0)
+            local displacement = (role == "bearing" and -0.48) or (role == "fasteners" and 0.48)
+                or (role == "chain" and 0.85) or 0
+            local height = role == "drain" and -0.20 or (role == "fill" and 0.22 or 0.1)
+            local px, py, pz = localToLocal(vehicle.rootNode, anchor, x + displacement, y + height, z)
+            point = {px, py, pz, node = anchor}
+        end
+        if point == nil then
+            local limits = getPointLimits(vehicle)
+            local x = limits.centerX + (hydraulic and math.min(limits.width * 0.15, role == "filter" and 0.3 or 0.75)
+                or limits.width * mowerPoints.sideShares[role])
+            local y = limits.bottomY + math.min(limits.height * mowerPoints.heights[role], 1.2)
+            local z = vehicle.spec_AdvancedDamageSystem ~= nil and limits.maxZ or limits.minZ
+            point = {x, y, z}
+        end
+    end
+    points[key] = point
+    return point
+end
+
 local function getBaseDrainOffset(vehicle, key)
     key = key or M.MOTOR_OIL
+    if mowerPoints.hasFluid(vehicle, key) then return mowerPoints.get(vehicle, key, "drain") end
     if ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
         return drainCatalogPaths[key] ~= nil and getHeaderServiceOffset(vehicle, key, "Drain") or nil
     end
@@ -2190,7 +2275,8 @@ local function getBaseDrainMarker(vehicle, key)
     key = key or M.MOTOR_OIL
     local drain = getBaseDrainOffset(vehicle, key)
     if drain == nil then return nil end
-    if ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then return drain, drain end
+    if mowerPoints.hasFluid(vehicle, key)
+        or ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then return drain, drain end
     local marker = ADS_VehicleProfile.getCatalogValue(vehicle, "servicePoints." .. key .. "Marker")
     if marker == nil then
         local geometry = getInferredGeometry(vehicle)
@@ -2215,6 +2301,9 @@ function M.getDrainInteractionOffset(vehicle, key, defaultsOnly)
     key = key or M.MOTOR_OIL
     local marker, drain = getBaseDrainMarker(vehicle, key)
     if marker == nil then return end
+    if mowerPoints.hasFluid(vehicle, key) then
+        return resolveMarkerAndReach(vehicle, "drain", key, marker, drain, defaultsOnly)
+    end
     local authored = (ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil)
         or ADS_VehicleProfile.getCatalogValue(vehicle, drainCatalogPaths[key]) ~= nil
         or ADS_VehicleProfile.getCatalogValue(vehicle, "servicePoints." .. key .. "Marker") ~= nil
@@ -2223,6 +2312,9 @@ function M.getDrainInteractionOffset(vehicle, key, defaultsOnly)
 end
 
 local function getBaseFilterOffset(vehicle, key)
+    if key == "hydraulicOilFilter" and mowerPoints.hasFluid(vehicle, key) then
+        return mowerPoints.get(vehicle, key, "filter")
+    end
     if ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
         return key == "hydraulicOilFilter" and getHeaderServiceOffset(vehicle, key, "Body") or nil
     end
@@ -2244,6 +2336,9 @@ end
 
 function M.getFilterInteractionOffset(vehicle, key, defaultsOnly)
     local body = getBaseFilterOffset(vehicle, key)
+    if key == "hydraulicOilFilter" and mowerPoints.hasFluid(vehicle, key) then
+        return resolveMarkerAndReach(vehicle, "filter", key, body, body, defaultsOnly)
+    end
     local authored = ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil
     local marker, reach = resolveInteractionOffset(vehicle, "filter", key, body, body and body.headerReach or body, authored)
     return resolveMarkerAndReach(vehicle, "filter", key, marker, reach, defaultsOnly)
@@ -2295,8 +2390,8 @@ local function isOffsetWithinReach(vehicle, offset, px, py, pz, distance, tolera
     return (px - x)^2 + (py - y)^2 + (pz - z)^2 <= (distance + (tolerance or 0))^2
 end
 
-function M.isDrainWithinReach(vehicle, offset, px, py, pz, distance)
-    return isOffsetWithinReach(vehicle, offset, px, py, pz, distance or ADS_Config.SERVICE_POINTS.USE_DISTANCE)
+function M.isDrainWithinReach(vehicle, offset, px, py, pz, distance, tolerance)
+    return isOffsetWithinReach(vehicle, offset, px, py, pz, distance or ADS_Config.SERVICE_POINTS.USE_DISTANCE, tolerance)
 end
 
 -- Same one-metre position-lag allowance as the impact-wrench zone request.
@@ -2360,6 +2455,10 @@ local fluidAccessCache = setmetatable({}, {__mode = "k"})
 local getPointEntry
 
 local function getFluidAccessInfo(vehicle, key)
+    if mowerPoints.hasFluid(vehicle, key) then
+        local point = mowerPoints.get(vehicle, key, "fill")
+        return point and {marker = point, source = "mower"} or nil
+    end
     if fluidAccessCatalogPaths[key] ~= nil and ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
         local points = fluidAccessCache[vehicle]
         if points == nil then
@@ -2403,7 +2502,9 @@ local function getBaseInspectionFluidOffset(vehicle, key, forInspection)
     if fluidAccessCatalogPaths[key] == nil or not ADS_Consumables.isConsumableApplicable(vehicle, key) then return nil end
     local point = getFluidAccessInfo(vehicle, key)
     if point ~= nil then
-        if point.source == "header" then return point.marker, point.marker.headerReach or point.marker end
+        if point.source == "header" or point.source == "mower" then
+            return point.marker, point.marker.headerReach or point.marker
+        end
         return resolveInteractionOffset(vehicle, "fluid", key, point.marker, point.marker, point.source == "catalog",
             forInspection and keepsTractorInspectionMarker(vehicle))
     end
@@ -2522,8 +2623,11 @@ end
 
 function M.getVisualPointCondition(vehicle, key, opened)
     local spec = vehicle ~= nil and vehicle.spec_AdvancedDamageSystem or nil
+    if key == M.IMPLEMENT_FASTENERS_KEY and ADS_Consumables.isConsumableApplicable(vehicle, key) then
+        return M.getFastenersCondition(ADS_Consumables.getConsumableState(vehicle, key).level)
+    end
     if spec == nil then
-        if ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
+        if mowerPoints.has(vehicle) or ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil then
             if FLUID_CONDITION_KEYS[key] ~= nil then
                 local condition, level = M.getVisualFluidReading(vehicle, key)
                 return condition, level, "dipstick"
@@ -2531,11 +2635,6 @@ function M.getVisualPointCondition(vehicle, key, opened)
             if key == "hydraulicOilFilter" and ADS_Consumables.isConsumableApplicable(vehicle, key) then
                 return ADS_Consumables.getVisualConditionKey(key, ADS_Consumables.getConsumableState(vehicle, key) or {})
             end
-        end
-        if key == M.IMPLEMENT_FASTENERS_KEY and M.getImplementFastenersOffset(vehicle) ~= nil
-            and ADS_Consumables ~= nil and ADS_Consumables.getConsumableState ~= nil then
-            local fasteners = ADS_Consumables.getConsumableState(vehicle, key)
-            return M.getFastenersCondition(fasteners ~= nil and fasteners.level or 1.0)
         end
         if M.isLubricationPointKey(key) and M.getLubricationPointOffset(vehicle, key) ~= nil
             and ADS_Consumables ~= nil and ADS_Consumables.getLubricationLevel ~= nil then
@@ -3151,6 +3250,19 @@ end
 
 -- Applicable service points, with the original tractor marker for visual checks.
 function M.getInspectionPointOffset(vehicle, key, forInspection, defaultsOnly)
+    if mowerPoints.has(vehicle) then
+        if key == M.IMPLEMENT_FASTENERS_KEY then return M.getImplementFastenersOffset(vehicle, defaultsOnly) end
+        if key == "hydraulicOilFilter" and mowerPoints.hasFluid(vehicle, key) then
+            return M.getFilterInteractionOffset(vehicle, key, defaultsOnly)
+        end
+        if mowerPoints.greaseRoles[key] then
+            local marker = mowerPoints.get(vehicle, key, mowerPoints.greaseRoles[key])
+            if marker == nil then return nil end
+            marker = resolveOverride(vehicle, "grease", key, "marker", marker, defaultsOnly)
+            if forInspection then marker = resolveOverride(vehicle, "grease", key, "check", marker, defaultsOnly) end
+            return marker, marker
+        end
+    end
     if vehicle ~= nil and vehicle.spec_AdvancedDamageSystemImplement ~= nil then
         if key == M.IMPLEMENT_FASTENERS_KEY then
             return M.getImplementFastenersOffset(vehicle, defaultsOnly)
@@ -3473,7 +3585,17 @@ local function getImplementGreaseOffset(vehicle, key, defaultsOnly)
     return offset, offset
 end
 
+mowerPoints.greaseRoles = {
+    implementJointLubrication = "joint",
+    implementBearingLubrication = "bearing",
+    workUnitLubrication = "bearing",
+    implementChainLubrication = "chain"
+}
+
 function M.getLubricationPointOffset(vehicle, key, defaultsOnly)
+    if mowerPoints.has(vehicle) and mowerPoints.greaseRoles[key] ~= nil then
+        return M.getInspectionPointOffset(vehicle, key, false, defaultsOnly)
+    end
     if vehicle ~= nil and not vehicle.isDeleted and vehicle.spec_AdvancedDamageSystemImplement ~= nil then
         return getImplementGreaseOffset(vehicle, key, defaultsOnly)
     end
@@ -3495,6 +3617,10 @@ function M.isLubricationPointWithinReach(vehicle, key, px, py, pz, tolerance)
 end
 
 local function isImplementFastenersReady(vehicle)
+    if mowerPoints.has(vehicle) then
+        return not vehicle.isDeleted and vehicle.rootNode ~= nil and vehicle.rootNode ~= 0
+            and ADS_Consumables.isConsumableApplicable(vehicle, M.IMPLEMENT_FASTENERS_KEY)
+    end
     local spec = vehicle ~= nil and vehicle.spec_AdvancedDamageSystemImplement or nil
     if spec == nil or vehicle.isDeleted or spec.isExcludedByPlayer == true
         or vehicle.rootNode == nil or vehicle.rootNode == 0 then
@@ -3512,6 +3638,9 @@ function M.getImplementFastenersOffset(vehicle, defaultsOnly)
     if not isImplementFastenersReady(vehicle) then return nil end
 
     local base = implementFastenersPoints[vehicle]
+    if base == nil and mowerPoints.has(vehicle) then
+        base = mowerPoints.get(vehicle, M.IMPLEMENT_FASTENERS_KEY, "fasteners")
+    end
     if base == nil then
         local mapping = vehicle.i3dMappings ~= nil and vehicle.i3dMappings.adsFasteners or nil
         local node = mapping ~= nil and mapping.nodeId or nil
@@ -3590,6 +3719,9 @@ function M.getFastenersBlockKey(vehicle, player, handTool)
     local speedKmh = vehicle.getLastSpeed ~= nil and math.abs(tonumber(vehicle:getLastSpeed()) or 0) or 0
     if speedKmh >= maxSpeed then
         return "ads_fasteners_moving"
+    end
+    if mowerPoints.has(vehicle) and ADS_Maintenance.isServiceTargetRunning(vehicle) then
+        return "ads_service_point_park_and_stop"
     end
     local state = ADS_Consumables ~= nil and ADS_Consumables.getConsumableState ~= nil
         and ADS_Consumables.getConsumableState(vehicle, M.IMPLEMENT_FASTENERS_KEY) or nil
@@ -4542,12 +4674,13 @@ end
 -- Also checked while an open plug is draining, independently of the player.
 function M.getDrainVehicleBlockKey(vehicle, key)
     local header = ADS_Headers ~= nil and ADS_Headers.getProfile(vehicle) ~= nil
-    if header and vehicle.spec_attachable ~= nil and vehicle.spec_attachable.detachingInProgress then
+    local poweredTool = header or mowerPoints.hasFluid(vehicle, key)
+    if poweredTool and vehicle.spec_attachable ~= nil and vehicle.spec_attachable.detachingInProgress then
         return "ads_service_point_unavailable"
     end
     if math.abs(vehicle:getLastSpeed()) > ADS_Config.SERVICE_POINTS.MAX_DRAIN_SPEED_KMH
         or (vehicle.getIsMotorStarted ~= nil and vehicle:getIsMotorStarted())
-        or (header and ADS_Maintenance.isServiceTargetRunning(vehicle)) then
+        or (poweredTool and ADS_Maintenance.isServiceTargetRunning(vehicle)) then
         return "ads_service_point_park_and_stop"
     end
     if ADS_PlayerWorkshop.hasActiveWork(vehicle) then return "ads_ws_work_status_active" end

@@ -61,6 +61,44 @@ local function grid(temp, resource, failure)
     return v, s
 end
 
+-- Both heater types pass their healthy cycle energy to the cylinder model.
+-- The legacy reference curves still drive the preheat and bypass thresholds.
+for _, make in ipairs({tractor, grid}) do
+    for _, temp in ipairs({-10, -15, -25, -30}) do
+        local v, s = make(temp)
+        s.year = 1985
+        assert(not E.hasElectronicEngineControl(v))
+        local unheated = handler.getCrankingDurationMs(v, 0, 0)
+        local modern = make(temp)
+        near(unheated, handler.getCrankingDurationMs(modern, 0, 0) * 1.5)
+        assert(G.start(v) and G.start(modern))
+        local cycle = s.glowPlugCycle.durationMs
+        advance(v, cycle)
+        G.update(modern)
+        local heat, intake, nominal = G.getStoredHeat(v)
+        local charge = {engineC = temp, compression = 1}
+        ADS_DieselStart.initialize(v, charge, 0)
+        near(heat, 1)
+        near(nominal, cycle / 1000)
+        assert(intake == (make == grid))
+        local cfg = ADS_Config.COMPONENTS.HARD_START.COMPRESSION
+        if intake then
+            near(charge.glowC, 0)
+            near(charge.intakeC, charge.ambientC + (temp - charge.ambientC) * cfg.WALL_SHARE
+                + nominal * cfg.INTAKE_C_PER_S)
+        else
+            near(charge.glowC, nominal * cfg.GLOW_C_PER_S)
+        end
+        local heated = handler.getCrankingDurationMs(modern, 0, G.getStartEfficiency(modern))
+        near(handler.getCrankingDurationMs(v, 0, G.getStartEfficiency(v)), heated)
+        v, s = make(temp)
+        s.year = 1985
+        assert(G.start(v))
+        advance(v, cycle / 2)
+        near(handler.getCrankingDurationMs(v, 0, G.getStartEfficiency(v)), (unheated + heated) / 2)
+    end
+end
+
 -- Real cold-state registration, handler lifecycle and cooling. READY can
 -- appear between two 100 ms runtime ticks, so also check immediately.
 do
@@ -212,6 +250,25 @@ do
     near(G.getStartEfficiency(v), 0)
 end
 
+-- A warm, weak battery can turn a cold diesel below its unassisted speed.
+-- Checking the required RPM must never consume the heater cycle.
+do
+    local v, s = tractor(-10)
+    s.components.alternator = {resource = 1}
+    s.batterySoc, s.batteryTempC = 0.05, 20
+    s.electricalLabOverrides = {extraLoadA = 0}
+    s.iLoads = 4
+    assert(not P.isCrankPowerBlocked(v) and P.isCrankPowerBlocked(v, true))
+    assert(G.start(v))
+    advance(v, 4999)
+    E.updateBatteryChargingModel(v, 250)
+    local chargedDemand = s.iLoads
+    assert(chargedDemand >= s.glowPlugCycle.currentA, "last solve includes the glow plugs")
+    advance(v, 1)
+    assert(G.isReady(v) and not P.isCrankPowerBlocked(v, true) and G.isReady(v))
+    near(s.iLoads, chargedDemand)
+end
+
 -- Exercise real battery resistance at the coldest fully compensated point.
 do
     local forecast = g_currentMission.environment.weather.forecast
@@ -275,24 +332,26 @@ for _ = 1, 10 do advance(v, 300) end
 assert(handler.getCrankingDurationMs(v, 0, G.getStartEfficiency(v)) == 0,
     "full heating must leave exactly zero delay even across uneven binary fractions")
 
+-- At -15 C a full cycle leaves 2 seconds of the 15-second cold delay.
+local fullEfficiency = 1 - 2 / 15
 v, s = tractor(-15)
 assert(G.start(v))
 advance(v, 3000)
-near(G.getStartEfficiency(v), 0.4)
+near(G.getStartEfficiency(v), fullEfficiency / 2)
 assert(not G.isActive(v))
 advance(v, 5000)
-near(G.getStartEfficiency(v), 0.4)
+near(G.getStartEfficiency(v), fullEfficiency / 2)
 advance(v, 12500)
-near(G.getStartEfficiency(v), 0.2)
+near(G.getStartEfficiency(v), fullEfficiency / 4)
 advance(v, 12500)
 near(G.getStartEfficiency(v), 0)
 assert(G.start(v))
 advance(v, 6000)
-near(G.getStartEfficiency(v), 0.8)
+near(G.getStartEfficiency(v), fullEfficiency)
 assert(G.start(v))
 near(s.factorRuntime.pendingEventImpacts.glowOverheat.intensity, 1)
 advance(v, 6000)
-near(G.getStartEfficiency(v), 0.9)
+near(G.getStartEfficiency(v), 1 - 1 / 15)
 assert(s.factorRuntime.pendingEvents.glowCycle == 3)
 v, s = tractor(-15)
 assert(G.start(v))
@@ -305,13 +364,13 @@ v, s = tractor(-15, 0.1)
 assert(G.start(v))
 near(s.glowPlugCycle.durationMs, 7215)
 advance(v, 7300)
-near(G.getStartEfficiency(v), 0.8 * (1 - 0.45 * 0.45))
+near(G.getStartEfficiency(v), fullEfficiency * (1 - 0.45 * 0.45))
 v, s = tractor(-15, 0.1, 0.5)
 assert(G.start(v))
 near(s.glowPlugCycle.durationMs, 7950)
 near(s.glowPlugCycle.currentA, 22.5)
 advance(v, 7950)
-near(G.getStartEfficiency(v), 0.3)
+near(G.getStartEfficiency(v), fullEfficiency * 0.375)
 v, s = tractor(-15, 0, 1)
 assert(G.start(v))
 near(s.glowPlugCycle.currentA, 0)
@@ -321,7 +380,7 @@ v, s = tractor(-15)
 assert(G.start(v))
 s.rawSystemVoltageV = 10.25
 advance(v, 6000)
-near(G.getStartEfficiency(v), 0.4)
+near(G.getStartEfficiency(v), fullEfficiency / 2)
 assert(not G.isActive(v))
 
 v, s = tractor(0)
@@ -439,6 +498,94 @@ s.components.glowPlugSet.installed = true
 v.isServer = false
 assert(not G.start(v))
 
+-- Even an empty battery can retain almost normal open-circuit voltage.
+-- Only actual bus current can heat the plugs or the intake grid.
+do
+    local original = ADS_MobileCharger
+    local warnings = 0
+    ADS_GlowPlugEvent.warnDriver = function(machine, key)
+        assert(key == "ads_preheat_insufficient_power" and not G.isActive(machine))
+        warnings = warnings + 1
+    end
+    local bs, mc = {}, {}
+    ADS_MobileCharger = {
+        isPortable = function(source) return source == bs end,
+        getAvailableAh = function() return math.huge end,
+        consumeServer = function() end
+    }
+    for _, make in ipairs({tractor, grid}) do
+        for _, charger in ipairs({bs, mc}) do
+            local machine, spec = make(-15)
+            spec.components.alternator = {resource = 1}
+            spec.batterySoc, spec.batteryTempC = 0, -15
+            local before = warnings
+            assert(E.establishMobileChargerConnection(machine, charger))
+            assert(G.start(machine))
+            local cycle = spec.glowPlugCycle
+            local available = charger == bs and 20 or 60
+            for step = 1, cycle.durationMs / 250 do
+                g_currentMission.time = g_currentMission.time + 250
+                E.updateBatteryChargingModel(machine, 250)
+                G.update(machine)
+                near(spec.busServedRatio, math.min(available / cycle.currentA, 1))
+            end
+            if charger == mc and make == tractor then
+                assert(G.isReady(machine) and warnings == before)
+                near(cycle.heat, 1)
+            else
+                assert(not G.isActive(machine) and not G.isReady(machine) and warnings == before + 1)
+                assert(cycle.heat > 0 and cycle.heat <= available / cycle.currentA + 1e-6)
+                near(G.getStoredHeat(machine), cycle.heat)
+                G.onMotorStateChanged(machine, MotorState.STARTING, MotorState.OFF)
+                assert(not G.isReady(machine), "a failed cycle cannot restore READY")
+                g_currentMission.time = g_currentMission.time + 1000
+                E.updateBatteryChargingModel(machine, 1000)
+                G.update(machine)
+                assert(spec.iLoads == 0 and warnings == before + 1, "no maintenance pulses or repeated warning")
+                if make == grid then assert(G.getStoredHeat(machine) < cycle.heat) end
+            end
+        end
+    end
+    local early, es = tractor(-15)
+    es.components.alternator = {resource = 1}
+    es.batterySoc, es.batteryTempC = 0, -15
+    early.updateBatteryChargingModel = E.updateBatteryChargingModel
+    assert(E.establishMobileChargerConnection(early, bs))
+    assert(G.start(early))
+    local started = g_currentMission.time
+    es.adsUpdateSchedule = {lastUpdateTime = started}
+    g_currentMission.time = started + 180
+    G.getStartEfficiency(early)
+    near(es.glowPlugCycle.sampledAt, started + 180)
+    near(es.busServedRatio, 20 / es.glowPlugCycle.currentA)
+    local elapsedShare = 180 / es.glowPlugCycle.durationMs
+    assert(es.glowPlugCycle.heat > 0 and es.glowPlugCycle.heat <= elapsedShare * es.busServedRatio)
+    ADS_MobileCharger = original
+
+    -- A shortfall affects only its own interval, even if the driver starts
+    -- between regular electrical ticks. The old voltage curve still applies.
+    local machine, spec = tractor(0)
+    local before = warnings
+    assert(G.start(machine))
+    spec.busServedRatio = 0.25
+    advance(machine, 1000)
+    spec.busServedRatio = 1
+    advance(machine, 2000)
+    near(G.getStoredHeat(machine), 0.75)
+    assert(G.isReady(machine) and warnings == before)
+    machine, spec = tractor(0)
+    assert(G.start(machine))
+    spec.busServedRatio = ADS_Config.COMPONENTS.GLOW_PLUGS.MIN_READY_SUPPLY
+    advance(machine, 3000)
+    assert(G.isReady(machine) and warnings == before, "the minimum electrical supply is inclusive")
+    machine, spec = tractor(0)
+    assert(G.start(machine))
+    spec.rawSystemVoltageV = 9
+    advance(machine, 3000)
+    assert(not G.isReady(machine) and warnings == before + 1)
+    near(G.getStoredHeat(machine), 1 / 7)
+end
+
 -- A remote driver receives the electrical readings but not the donor link.
 -- Round-trip the driver's request, the server phase and a private refusal.
 do
@@ -484,6 +631,9 @@ do
         end
         function server:sendEvent(event) request = event end
         function driver:sendEvent(event) reply = event end
+        local spectator = {getIsServer = function() return false end,
+            sendEvent = function() error("preheat warning reached a spectator") end}
+        g_currentMission.connectionsToPlayer = {[driver] = {}, [spectator] = {}}
         function g_currentMission:showBlinkingWarning(key) warning = key end
         local function submit()
             request, reply, warning = nil, nil, nil
@@ -502,6 +652,9 @@ do
         ds.batterySoc = 0
         advance(host, 250)
         assert(not G.isActive(host) and not G.isActive(peer), "loss of donor power cuts heating")
+        assert(reply, "a driver whose donor fails receives a private warning")
+        deliver(reply, peer, server, driver)
+        assert(warning == "ads_preheat_insufficient_power")
         g_server = nil
         submit()
         assert(reply and not G.isActive(host))

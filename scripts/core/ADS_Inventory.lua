@@ -108,6 +108,7 @@ local TOOL_ICONS = {
     drumtrolley = "images/icons/inventory/drumTrolley.dds",
     oildraincart = "images/icons/inventory/fluidDrainCart.dds",
     mobilecharger = "images/icons/inventory/mobileCharger.dds",
+    ["objects/mobilecharger/bs140.xml"] = "images/pictures/store/bs140.dds",
     fieldserviceskid = "images/icons/inventory/fieldServiceStation.dds",
     superdutyworkshop = "images/icons/inventory/fieldServiceStation.dds",
     ivecodaily = "images/icons/inventory/ivecoDaily.dds",
@@ -122,8 +123,10 @@ local TOOL_TYPE_NAMES = {
     adsPushableOilDispenser = true,
     adsPushableDrumTrolley = true,
     adsPushableMobileCharger = true,
+    adsPortableCharger = true,
     adsPushableAirCompressor = true,
     adsPushableDieselGenerator = true,
+    adsWasteOilGeneratorDelivery = true,
     adsPushableOilDrainCart = true,
     adsPushableServiceCart = true,
     adsFieldServiceSkid = true
@@ -143,6 +146,7 @@ local EQUIPMENT = {
     ["objects/electricitymeter/em100box.xml"] = "box",
     ["objects/poweroutlets/walloutletbox.xml"] = "box",
     ["objects/poweroutlets/powerpostbox.xml"] = "box",
+    ["objects/wo8/wo8_delivery.xml"] = "box",
     ["objects/roomheaters/w03.xml"] = "installed",
     ["objects/roomheaters/w15.xml"] = "installed",
     ["objects/roomheaters/w60.xml"] = "installed",
@@ -154,7 +158,8 @@ local EQUIPMENT = {
     ["objects/poweroutlets/walloutlet5.xml"] = "installed",
     ["objects/poweroutlets/powerpost.xml"] = "installed",
     ["objects/poweroutlets/powerpost3.xml"] = "installed",
-    ["objects/poweroutlets/powerpost5.xml"] = "installed"
+    ["objects/poweroutlets/powerpost5.xml"] = "installed",
+    ["objects/wo8/wo8.xml"] = "installed"
 }
 
 -- What a tool is for, by its file or its object folder (ads_inv_purpose_*).
@@ -178,6 +183,7 @@ local TOOL_PURPOSES = {
     airblower = "cleaning",
     aircompressor = "cleaning",
     dieselgenerator = "electrics",
+    wo8 = "electrics",
     batterytester = "electrics",
     jumpercables = "electrics",
     mobilecharger = "electrics",
@@ -1019,12 +1025,14 @@ local EQUIPMENT_ICONS = {
     roomheaters = "images/icons/service/portableEquipment/roomHeater.dds",
     thermometers = "images/icons/inventory/thermometer.dds",
     electricitymeter = "images/icons/service/portableEquipment/em100Mount.dds",
-    poweroutlets = "images/icons/service/powerPlug.dds"
+    poweroutlets = "images/icons/service/powerPlug.dds",
+    ["objects/wo8/wo8.xml"] = "images/pictures/store/wo8.dds",
+    ["objects/wo8/wo8_delivery.xml"] = "images/pictures/store/wo8_delivery.dds"
 }
 
 local function resolveToolIcon(subpath)
     local folder = getObjectFolder(subpath)
-    local iconRel = TOOL_ICONS[subpath] or TOOL_ICONS[folder] or EQUIPMENT_ICONS[folder]
+    local iconRel = TOOL_ICONS[subpath] or TOOL_ICONS[folder] or EQUIPMENT_ICONS[subpath] or EQUIPMENT_ICONS[folder]
     local iconPath = resolveIconPath(iconRel)
     if iconPath ~= nil and iconRel == ICON_TOOL_CASE then
         for slot, filename in ipairs(ADS_Canisters.CASE_TOOL_ITEMS) do

@@ -1,6 +1,6 @@
 -- Shared gameplay settings require admin access. Personal tutorial, HUD and sound
 -- preferences are available to every client and save immediately to its profile.
--- Dashboard, speedometer and light strip each have a separate model-year selector.
+-- Dashboard, speedometer and light strip can use automatic or manual styles.
 -- An open session tracks its own edits independently of incoming server settings.
 ADS_SettingsPage = ADS_SettingsPage or {}
 ADS_InGameSettings = ADS_SettingsPage
@@ -209,6 +209,7 @@ local SETTINGS_ACCESS_RULES = {
     {"ads_vehicleLifespan"},
     {"ads_passiveWear"},
     {"ads_headerSkips"},
+    {"ads_mowerSkips"},
     {"ads_reinitializeVehicles"},
     {"ads_systemStressRate"},
     {"ads_batteryCapacity"},
@@ -642,6 +643,12 @@ function M:initializeSettingsPageControls(targetPage)
         g_i18n:getText("ads_headerSkips_label"),
         g_i18n:getText("ads_headerSkips_tooltip")
     )
+    page.ads_mowerSkips = M:addBinaryOption(
+        page,
+        "onMowerSkipsChanged",
+        g_i18n:getText("ads_mowerSkips_label"),
+        g_i18n:getText("ads_mowerSkips_tooltip")
+    )
     page.ads_reinitializeVehicles = M:addButtonOption(
         page,
         "onReinitializeVehiclesClicked",
@@ -943,6 +950,12 @@ function M:initializeSettingsPageControls(targetPage)
     -- outside the synchronized server settings session.
     M:addSectionHeader(page, g_i18n:getText("ads_settings_section_hud"))
 
+    page.ads_hudBrandedDashboards = M:addBinaryOption(
+        page,
+        "onHudBrandedDashboardsChanged",
+        g_i18n:getText("ads_hudBrandedDashboards_label"),
+        g_i18n:getText("ads_hudBrandedDashboards_tooltip")
+    )
     page.ads_hudDashboard = M:addMultiTextOption(
         page,
         "onHudDashboardChanged",
@@ -956,6 +969,12 @@ function M:initializeSettingsPageControls(targetPage)
         M.steps.hudSpeedMeter,
         g_i18n:getText("ads_hudSpeedMeter_label"),
         g_i18n:getText("ads_hudSpeedMeter_tooltip")
+    )
+    page.ads_hudShowOdometer = M:addBinaryOption(
+        page,
+        "onHudShowOdometerChanged",
+        g_i18n:getText("ads_hudShowOdometer_label"),
+        g_i18n:getText("ads_hudShowOdometer_tooltip")
     )
     page.ads_hudShowLightSymbols = M:addMultiTextOption(
         page,
@@ -971,13 +990,6 @@ function M:initializeSettingsPageControls(targetPage)
         g_i18n:getText("ads_hudBackgroundOpacity_label"),
         g_i18n:getText("ads_hudBackgroundOpacity_tooltip")
     )
-    page.ads_hudSpeedMeterOpacity = M:addMultiTextOption(
-        page,
-        "onHudSpeedMeterOpacityChanged",
-        M.steps.hudBackgroundOpacity.texts,
-        g_i18n:getText("ads_hudSpeedMeterOpacity_label"),
-        g_i18n:getText("ads_hudSpeedMeterOpacity_tooltip")
-    )
     page.ads_hudUnitSystem = M:addMultiTextOption(
         page,
         "onHudUnitSystemChanged",
@@ -991,6 +1003,13 @@ function M:initializeSettingsPageControls(targetPage)
         fuelModeTexts(),
         g_i18n:getText("ads_hudFuelUnit_label"),
         g_i18n:getText("ads_hudFuelUnit_tooltip")
+    )
+
+    page.ads_hudSoftFocusCone = M:addBinaryOption(
+        page,
+        "onHudSoftFocusConeChanged",
+        g_i18n:getText("ads_hudSoftFocusCone_label"),
+        g_i18n:getText("ads_hudSoftFocusCone_tooltip")
     )
 
     deleteElementById(page, "subTitlePrefab")
@@ -1129,6 +1148,7 @@ function M:updateADSSettings(currentPage)
     currentPage.ads_parkVehicle:setIsChecked(pending.parkVehicle, false, false)
     currentPage.ads_passiveWear:setIsChecked(pending.passiveWearEnabled, false, false)
     currentPage.ads_headerSkips:setIsChecked(pending.headerSkipsEnabled, false, false)
+    currentPage.ads_mowerSkips:setIsChecked(pending.mowerSkipsEnabled, false, false)
     currentPage.ads_warningMessages:setIsChecked(pending.enableWarningMessages, false, false)
     currentPage.ads_aiOverloadAndOverheatControl:setIsChecked(pending.aiOverloadControl, false, false)
     currentPage.ads_contractVehicleProtection:setIsChecked(pending.contractVehicleProtection, false, false)
@@ -1155,14 +1175,16 @@ function M:updateADSSettings(currentPage)
     if currentPage.ads_instantEvacuation ~= nil then
         currentPage.ads_instantEvacuation:setIsChecked(pending.instantEvacuation == true, false, false)
     end
+    currentPage.ads_hudBrandedDashboards:setIsChecked(ADS_Config.HUD.BRANDED_DASHBOARDS, false, false)
     currentPage.ads_hudDashboard:setState(ADS_Config.HUD.DASHBOARD)
     currentPage.ads_hudSpeedMeter:setState(ADS_Config.HUD.CUSTOM_SPEED_METER and ADS_Config.HUD.SPEED_METER_STYLE + 1 or 1)
+    currentPage.ads_hudShowOdometer:setIsChecked(ADS_Config.HUD.SHOW_ODOMETER, false, false)
     currentPage.ads_hudShowLightSymbols:setState(ADS_Config.HUD.SHOW_LIGHT_SYMBOLS and ADS_Config.HUD.LIGHT_SYMBOL_STYLE + 1 or 1)
     setIndex(currentPage.ads_hudBackgroundOpacity, steps.hudBackgroundOpacity.values, ADS_Config.HUD.BACKGROUND_OPACITY_BOOST)
-    setIndex(currentPage.ads_hudSpeedMeterOpacity, steps.hudBackgroundOpacity.values, ADS_Config.HUD.SPEED_METER_OPACITY_BOOST)
     currentPage.ads_hudUnitSystem:setState(ADS_Config.HUD.UNIT_SYSTEM)
     currentPage.ads_hudFuelUnit:setTexts(fuelModeTexts())
     currentPage.ads_hudFuelUnit:setState(ADS_Config.HUD.FUEL_MODE)
+    currentPage.ads_hudSoftFocusCone:setIsChecked(ADS_Config.HUD.SOFT_FOCUS_CONE, false, false)
     setIndex(currentPage.ads_workshopOpenHour, steps.hours.values, pending.openHour)
     setIndex(currentPage.ads_workshopCloseHour, steps.hours.values, pending.closeHour)
 
@@ -1248,6 +1270,9 @@ function M:onPassiveWearChanged(state)
 end
 function M:onHeaderSkipsChanged(state)
     setPendingValue("headerSkipsEnabled", (state == BinaryOptionElement.STATE_RIGHT))
+end
+function M:onMowerSkipsChanged(state)
+    setPendingValue("mowerSkipsEnabled", (state == BinaryOptionElement.STATE_RIGHT))
 end
 
 function M.showReinitializeVehiclesResult(reinitializedCount, busyCount, skippedCount)
@@ -1624,12 +1649,16 @@ function M:onHudSpeedMeterChanged(state)
     applyHudPreferences({ CUSTOM_SPEED_METER = state > 1, SPEED_METER_STYLE = math.max(1, state - 1) })
 end
 
-function M:onHudBackgroundOpacityChanged(state)
-    applyHudPreferences({ BACKGROUND_OPACITY_BOOST = M.steps.hudBackgroundOpacity.values[state] })
+function M:onHudBrandedDashboardsChanged(state)
+    applyHudPreferences({ BRANDED_DASHBOARDS = state == BinaryOptionElement.STATE_RIGHT })
 end
 
-function M:onHudSpeedMeterOpacityChanged(state)
-    applyHudPreferences({ SPEED_METER_OPACITY_BOOST = M.steps.hudBackgroundOpacity.values[state] })
+function M:onHudShowOdometerChanged(state)
+    applyHudPreferences({ SHOW_ODOMETER = state == BinaryOptionElement.STATE_RIGHT })
+end
+
+function M:onHudBackgroundOpacityChanged(state)
+    applyHudPreferences({ BACKGROUND_OPACITY_BOOST = M.steps.hudBackgroundOpacity.values[state] })
 end
 
 function M:onHudDashboardChanged(state)
@@ -1647,6 +1676,10 @@ function M:onHudFuelUnitChanged(state)
     if ADS_Config.HUD_FUEL_MODES[state] ~= nil then
         applyHudPreferences({ FUEL_MODE = state })
     end
+end
+
+function M:onHudSoftFocusConeChanged(state)
+    applyHudPreferences({ SOFT_FOCUS_CONE = state == BinaryOptionElement.STATE_RIGHT })
 end
 
 function M:onHudShowLightSymbolsChanged(state)
@@ -2001,15 +2034,10 @@ function M:generateAllSteps()
     end)
 
     do
-        -- HUD background boosts (ADS_Config.HUD), offered as round
-        -- opacities of the lighter panel fill (58% in vanilla). Each boost is
-        -- solved from its target: whole extra passes multiply the transparency
-        -- by (1 - fillAlpha), a partial pass by (1 - fraction * fillAlpha).
-        -- The last step is 99% and reads as a solid panel.
+        -- Show increasing transparency while keeping the saved opacity values unchanged.
         local data = { values = {}, texts = {} }
-        for percent = 60, 100, 5 do
-            local opacity = math.min(percent, 99) / 100
-            table.insert(data.values, ADS_Config.getHudOpacityBoost(opacity))
+        for percent = 0, 40, 5 do
+            table.insert(data.values, ADS_Config.getHudOpacityBoost((100 - percent) / 100))
             table.insert(data.texts, string.format("%d%%", percent))
         end
         self.steps.hudBackgroundOpacity = data

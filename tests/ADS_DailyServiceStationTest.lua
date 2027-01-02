@@ -24,6 +24,7 @@ local nodes = {
     dailyLockerMarkerA = {-1.055, 1.945, -4.06}, dailyLockerMarkerB = {-1.055, 1.945, -3.04},
     skidLightSwitch = {1, 0, -1}, skidCraneSwitch = {1, 0, -2}, skidFillMotorOil = {0, 0, -3},
     oilDock = {0, 0, -2}, airDock = {1, 0, -1}, cableDock = {-1, 0, -1},
+    uttoDock = {0, 0, -2}, hydraulicDock = {0, 0, -2}, coolantDock = {0, 0, -2}, dieselDock = {0, 0, -2},
     wasteOilDock = {0, 0, -2}, wasteCoolantDock = {0, 0, -2}
 }
 I3DUtil = {indexToObject = function(_, mapping) return mapping end}
@@ -184,6 +185,43 @@ assert(not Station.transferHolderTool(truck, player, 1, true))
 bays[5] = true
 playerPosition = {0.5, 0, -2}
 assert(not Station.transferHolderTool(truck, player, 1, true), "standing beside the rear bay is not rear access")
+do
+    local holder = oil.spec_tethered.attachedHolder
+    local preview
+    for _, point in ipairs(Station.getHolderPoints(player, truck, true, true)) do
+        if point.holder == holder then preview = point end
+    end
+    assert(preview and preview.previewOnly and not preview.reachable and preview.distance < preview.reach)
+    for _, point in ipairs(Station.getHolderPoints(player, truck, true)) do
+        assert(point.holder ~= holder, "a display preview does not enter the normal holder search")
+    end
+
+    local can = {getCarryingPlayer = function() return player end}
+    local oldCanisters = ADS_Canisters
+    ADS_Canisters = {
+        isCanisterHandTool = function(tool) return tool == can end,
+        getHeldPourFluid = function() return 10, 5 end,
+        getContentInfo = function() return {} end,
+    }
+    local filler = assert(Station.getGunPoint(can, truck, true))
+    assert(filler.slot == 1 and filler.previewOnly and not filler.reachable and not filler.aimed)
+    assert(Station.getGunPoint(can, truck) == nil)
+    player.farmId = 1
+    assert(not Station.canReachSlot(truck, filler.slot, player))
+    bays[5] = false
+    assert(Station.getGunPoint(can, truck, true) == nil)
+    for _, point in ipairs(Station.getHolderPoints(player, truck, true, true)) do
+        assert(point.holder ~= holder, "a closed bay conceals its holder from both sides")
+    end
+    bays[5] = true
+    playerPosition = {0, 0, -2.5}
+    assert(Station.canReachSlot(truck, filler.slot, player))
+    filler = assert(Station.getGunPoint(can, truck, true))
+    assert(filler.reachable and not filler.previewOnly)
+    Station.activateHolderPoint(player, preview)
+    assert(player.tool == nil and holder:getHandTool() == oil, "a stale preview cannot activate after crossing sides")
+    ADS_Canisters = oldCanisters
+end
 playerPosition = {0, 0, -2.5}
 assert(Station.transferHolderTool(truck, player, 1, true))
 assert(player.tool == oil and visibility.dailyParked1 == false and visibility.dailyParked6 == true)
@@ -195,6 +233,7 @@ truck.adsPowerOutlet = {holder = player}
 assert(not Station.canCloseServiceBay(truck, 2) and Station.canCloseServiceBay(truck, 5))
 truck.adsPowerOutlet = {vehicle = {}}
 assert(not Station.canCloseServiceBay(truck, 2))
+assert(select(2, Station.canCloseServiceBay(truck, 2)) == truck, "the connected outlet is the return target")
 truck.adsPowerOutlet = {}
 assert(Station.canCloseServiceBay(truck, 2))
 
@@ -207,6 +246,7 @@ do
     assert(visibility.dailyParked7 == false and chargerLeads.cables.ropes == ropes,
         "returning a connected tool to the holder keeps only its deployed leads")
     assert(not Station.canCloseServiceBay(truck, 2), "parked chassis leads keep their shutter open")
+    assert(select(2, Station.canCloseServiceBay(truck, 2)) == chargerHolder)
     chargerSpec.connectedVehicleA = nil
     ADS_MobileCharger.updateStationCables(truck)
     assert(visibility.dailyParked7 == true and not chargerLeads.cables and deleted[ropes.pos] and deleted[ropes.neg])
@@ -224,8 +264,11 @@ local rearLocker, frontLocker = "dailyLockerMarkerA", "dailyLockerMarkerB"
 local Box = ADS_VehicleToolBox
 playerPosition = {1.5, 0, -3.55}
 assert(Station.getStorageDisplayMarker(truck, player) == nil)
+assert(Station.getStorageDisplayMarker(truck, player, true) == nil)
 bays[3], bays[4] = true, true
 assert(Station.getStorageDisplayMarker(truck, player) == nil, "both banks are outside the right-hand shutter")
+local locker, gap, previewOnly = Station.getStorageDisplayMarker(truck, player, true)
+assert(locker == rearLocker and gap > 0 and previewOnly and Box.getAccessBlock(truck, player, 0) ~= nil)
 playerPosition = {-1.6, 0, -4.13}
 local first, count = Box.getSlotRange(truck, player)
 assert(first == 1 and count == 12, "without a look ray, the closer bank wins")
@@ -233,6 +276,8 @@ aimLocker(frontLocker)
 first, count = Box.getSlotRange(truck, player)
 assert(first == 13 and count == 12)
 assert(Station.getStorageDisplayMarker(truck, player) == frontLocker)
+assert(Station.getStorageDisplayMarker(truck, player, true) == frontLocker
+    and not select(3, Station.getStorageDisplayMarker(truck, player, true)))
 assert(Station.getCompartmentIndex(truck, player) == 2)
 
 ADS_ServicePointHud = {isCaseWheelOpenOn = function(target, carrier, includeItemActions)
@@ -251,6 +296,15 @@ assert(Station.getCompartmentIndex(truck, player) == nil)
 assert(select(2, Box.getSlotRange(truck, player)) == 0)
 player.targeter = nil
 assert(not Station.setCraneServer(truck, player, true))
+playerPosition = {-0.25, 0, -2}
+local switches = 0
+for _, point in ipairs(Station.getHolderPoints(player, truck, true, true)) do
+    if point.station ~= nil then
+        assert(point.previewOnly and not point.reachable and point.motion == nil)
+        switches = switches + 1
+    end
+end
+assert(switches == 2 and not Station.setWorkLightsServer(truck, player, true))
 playerPosition = {1.5, 0, -2}
 -- A motorized workshop loads two banks of sounds on the same owner.
 dofile("scripts/core/ADS_Audio.lua")
@@ -317,15 +371,29 @@ local drive, stops = {}, 0
 truck.adsAudio.samples.fieldServiceCraneDrive = drive
 g_soundManager.stopSample = function(_, sample) assert(sample == drive) stops = stops + 1 end
 assert(Station.setCraneServer(truck, player, true))
+local function checkCraneMarker(title, motion)
+    local points = Station.getHolderPoints(player, truck)
+    for _, point in ipairs(points) do
+        if point.craneDeployed ~= nil then
+            assert(point.title == title and point.motion == motion, "Daily marker follows the live crane position")
+            return
+        end
+    end
+    error("missing Daily crane marker")
+end
 local quarter = craneDuration / 4
 for i = 1, 3 do Station.onUpdate(truck, quarter) end
+checkCraneMarker("ads_sd_crane_deploying", 0.75)
 assert(played[9] == drive and #played == 9 and stops == 0)
 Station.onUpdate(truck, quarter)
 assert(stops == 1)
 assert(Station.isWorkshopCraneReady(truck))
 assert(Station.setCraneServer(truck, player, false))
 assert(not Station.isWorkshopCraneReady(truck), "manual folding withdraws the crane immediately")
-for i = 1, 4 do Station.onUpdate(truck, quarter) end
+Station.onUpdate(truck, quarter)
+checkCraneMarker("ads_sd_crane_folding", 0.25)
+for i = 1, 3 do Station.onUpdate(truck, quarter) end
+checkCraneMarker("ads_skid_crane_deploy", nil)
 assert(played[11] == drive and #played == 11 and stops == 2)
 
 -- A reconfigured Daily must get its capability from the actual shop

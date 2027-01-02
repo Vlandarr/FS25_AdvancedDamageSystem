@@ -35,8 +35,14 @@ g_i18n = {
             ads_vehicle_toolbox_take = "Take: %s",
             ads_vehicle_toolbox_title = "Tool box: %d / %d",
             ads_vehicle_toolbox_empty_slot = "Empty slot %d of %d",
+            ads_inv_note_free = "Free: %d",
             ads_canister_title = "Canister",
             ads_vehicle_toolbox_canister = "%s, %s of %s",
+            ads_activity_amount_liters = "%s / %s %s", ads_vs_unit_l = "L", ads_unit_ml_short = "ml",
+            ads_unit_gal = "gal", ads_unit_fl_oz = "fl oz", ads_unit_oz = "oz",
+            ads_storage_grease_cartridge = "Grease Cartridge", ads_storage_chain_oil_bottle = "Chain Oil Bottle",
+            ads_storage_no_grease = "No grease", ads_grease_type_lizard = "Universal grease",
+            ads_grease_type_original = "Heavy-duty grease (MoS2)", ads_grease_type_premium = "Bearing grease",
             ads_activity_source_grams = "%s %s", ads_unit_gram_short = "g", unit_literShort = "l",
             ads_ws_consumable_motor_oil = "Engine oil",
             ads_ws_quality_lizard = "Lizard",
@@ -60,6 +66,7 @@ g_i18n = {
             ads_parts_button = "Parts",
             ads_wrench_order_cart = "In cart",
             ads_wrench_order_bought = "Bought",
+            ads_wrench_order_available = "Available",
             ads_wrench_cart_added = "Added to cart. Open %s to order.",
             ads_wrench_cart_quality_changed = "Quality changed. Open %s to order.",
             button_back = "Back"
@@ -124,11 +131,15 @@ local cartridge = makeItem(6, "Grease Cartridge", {
 })
 local loadedGun = makeItem(7, "Grease Gun", {
     configFileName = "objects/greaseGun/greaseGunItem.xml",
+    configurations = {baseColor = 2},
+    getFillUnitCapacity = function() return 400 end,
     getFillUnitFillLevel = function() return 250 end,
     getFillUnitFillType = function() return 92 end
 })
 local emptyGun = makeItem(8, "Grease Gun", {
     configFileName = "objects/greaseGun/greaseGunItem.xml",
+    configurations = {baseColor = 3},
+    getFillUnitCapacity = function() return 400 end,
     getFillUnitFillLevel = function() return 0 end,
     getFillUnitFillType = function() return 92 end
 })
@@ -164,6 +175,7 @@ g_fillTypeManager = {
     getFillTypeNameByIndex = function(_, idx)
         if idx == 91 then return "ADS_GREASE_PREMIUM" end
         if idx == 92 then return "ADS_GREASE_LIZARD" end
+        if idx == 93 then return "ADS_GREASE_ORIGINAL" end
     end
 }
 ADS_Canisters = {
@@ -213,7 +225,16 @@ assert(storage.storeItemServer(tractor, 6, cartridge))
 assert(storage.storeItemServer(tractor, 7, loadedGun))
 assert(storage.storeItemServer(tractor, 8, emptyGun))
 
+local red, blue = {0.448, 0.007, 0.005}, {0.007, 0.055, 0.342}
+local gunStore = {configurations = {baseColor = {
+    [2] = {color = red}, [3] = {color = blue},
+    [18] = {getColorAndMaterialFromVehicle = function(_, item) return item.configurationData.baseColor[18].color end}
+}}}
+g_storeManager = {getItemByXMLFilename = function(_, filename)
+    if filename == loadedGun.configFileName then return gunStore end
+end}
 local options = storage.getMenuOptions(tractor, player)
+assert(options[1].tagText == "S" and options[2].tagText == "L", "pack tags display the size, not the quality")
 assert(options[1].text == "Take: Air filter" and options[1].wheelText == nil)
 assert(#options[1].badges == 2 and options[1].badges[1].text == "S" and options[1].badges[2].text == "Original",
     "air filter shows size grade S then Original quality badge")
@@ -226,43 +247,164 @@ assert(options[3].text == "Take: Oil filter" and options[3].wheelText == nil)
 assert(#options[3].badges == 1 and options[3].badges[1].text == "Lizard",
     "loose filter maps AFTERMARKET to consumable Lizard badge")
 
+-- Loose filters carry the same fitment as boxed components, even when
+-- stored in another vehicle. Keep unassigned items free of empty brackets.
+do
+    local original = looseFilter.part
+    for _, id in ipairs({"fuelFilter", "oilFilter", "hydraulicOilFilter", "transmissionHydraulicOilFilter"}) do
+        looseFilter.part = {componentId = id, vehicleName = "Fendt 720 Vario", tier = "OEM"}
+        local option = storage.getMenuOptions(tractor, player)[3]
+        assert((option.wheelText or option.text):find("(Fendt 720 Vario)", 1, true), id)
+        assert(option.text == "Take: " .. storage.getItemLabel(looseFilter) and #option.badges == 1)
+    end
+    for _, missing in ipairs({"", "-"}) do
+        looseFilter.part.vehicleName = missing
+        assert(storage.getMenuOptions(tractor, player)[3].text == "Take: Oil filter")
+    end
+    looseFilter.part = original
+end
+
 assert(options[4].text == "Take: Fuel Injectors (Fendt 728)" and options[4].wheelText == nil)
 assert(#options[4].badges == 1 and options[4].badges[1].text == "OEM",
     "spare parts box shows component OEM badge without size")
 
+-- A part belongs to its original target, even in another brand's storage.
+do
+    local original, probes = looseFilter.part, {}
+    local brands = {
+        FENDT = {title = "Fendt", image = "data/store/brands/brand_fendt.png"},
+        MOD_JD = {title = "John Deere", image = "mods/tractor/brand.dds"},
+        MISSING = {title = "John Deere", image = "mods/tractor/missing.dds"},
+        LIZARD = {title = "Lizard", image = "data/store/brands/brand_lizard.png"}
+    }
+    g_brandManager = {getBrandByName = function(_, key) return brands[key] end}
+    textureFileExists = function(path)
+        probes[path] = (probes[path] or 0) + 1
+        return path ~= brands.MISSING.image
+    end
+    partsBox.part.brandName = "FENDT"
+    looseFilter.part = {componentId = "oilFilter", brandName = "MOD_JD", vehicleName = "JOHN DEERE 6R 250", tier = "OEM"}
+    local mixed = storage.getMenuOptions(tractor, player)
+    assert(mixed[3].brandIcon == brands.MOD_JD.image and mixed[3].modelName == "6R 250"
+        and mixed[3].wheelText == "Take: Oil filter" and mixed[3].badges[1].text == "Original")
+    assert(mixed[3].text == "Take: Oil filter (JOHN DEERE 6R 250)", "full help label keeps the make")
+    assert(mixed[4].brandIcon == brands.FENDT.image and mixed[4].modelName == "728")
+    for _, i in ipairs({1, 2, 5, 6, 7, 8}) do assert(not mixed[i].brandIcon) end
+    for _, key in ipairs({"MISSING", "MISSING", "UNKNOWN", "LIZARD"}) do
+        looseFilter.part.brandName = key
+        local fallback = storage.getMenuOptions(tractor, player)[3]
+        assert(not fallback.brandIcon and not fallback.modelName and not fallback.wheelText
+            and fallback.text == mixed[3].text, "unresolved make preserves the full caption")
+    end
+    looseFilter.part.brandName, looseFilter.part.vehicleName = "FENDT", "FendtX 720"
+    local same = storage.getMenuOptions(tractor, player)
+    assert(same[3].modelName == "FendtX 720" and same[3].brandIcon == same[4].brandIcon,
+        "same-brand tags remain visible and only whole brand names are removed")
+    assert(probes[brands.FENDT.image] == 1 and probes[brands.MISSING.image] == 1)
+    looseFilter.part, partsBox.part.brandName = original, nil
+    g_brandManager, textureFileExists = nil, nil
+end
+
 assert(options[5].text == "Take: Canister — ADS Motor Oil Original, 10 L of 10 L",
     "canister F1 help text stays intact")
-assert(options[5].wheelText == "Take: Canister — Engine oil, 10 L of 10 L",
-    "canister radial menu text uses clean localized fluid name")
+assert(options[5].wheelText == "Take: Canister" and options[5].detail == "Engine oil · 10 / 10 L")
+assert(options[5].tagText == "10 L" and options[5].tagColor == options[5].badges[1].color)
 assert(#options[5].badges == 1 and options[5].badges[1].text == "Original",
     "canister shows Original quality badge")
 
 assert(options[6].text == "Take: Grease Cartridge (Bearing, 400 g)",
     "cartridge F1 help text keeps grease type")
-assert(options[6].wheelText == "Take: Grease Cartridge (400 g)",
-    "cartridge radial menu text drops duplicate grease type")
+assert(options[6].wheelText == "Take: Grease Cartridge" and options[6].amount == "400 g")
+assert(options[6].tagText == "BRG" and options[6].detail == "Bearing grease"
+    and not options[6].paintColor and not options[6].tagLevel, "no gun markings on cartridges")
 assert(#options[6].badges == 1 and options[6].badges[1].text == "Bearing",
     "cartridge shows grease Bearing badge")
 
-assert(options[7].wheelText == "Take: Grease Gun (250 g)")
+assert(options[7].wheelText == "Take: Grease Gun" and options[7].amount == "250 g")
+assert(options[7].tagText == "UNI" and options[7].tagLevel == 0.625 and options[7].paintColor == red)
 assert(#options[7].badges == 1 and options[7].badges[1].text == "Universal",
     "loaded grease gun shows grease Universal badge")
 
-assert(options[8].badges == nil and options[8].wheelText == nil,
-    "empty grease gun shows no badge")
+assert(not options[8].badges and options[8].tagText == "—" and options[8].paintColor == blue
+    and options[8].detail == "No grease" and not options[8].tagLevel, "empty gun keeps only its paint and empty mark")
+do
+    local oldFill = loadedGun.getFillUnitFillType
+    local custom = {0.95, 0.25, 0.75}
+    loadedGun.getFillUnitFillType = function() return 93 end
+    loadedGun.configurations.baseColor = 18
+    loadedGun.configurationData = {baseColor = {[18] = {color = custom}}}
+    local heavy = storage.getMenuOptions(tractor, player)[7]
+    assert(heavy.paintColor == custom and heavy.tagText == "HD" and heavy.detail == "Heavy-duty grease (MoS2)")
+    loadedGun.configurations.baseColor, loadedGun.configurationData, loadedGun.getFillUnitFillType = 2, nil, oldFill
+
+    local slots = storage.getSlots(tractor)
+    local bottle = makeItem(10, "Chain Oil Bottle, 500 ml", {
+        getFillUnitFillLevel = function() return 200 end, getFillUnitCapacity = function() return 500 end})
+    local oiler = makeItem(11, "Lever Oiler", {
+        getFillUnitFillLevel = function() return 0 end, getFillUnitCapacity = function() return 300 end})
+    ADS_Canisters.isChainOilBottle = function(item) return item == bottle end
+    ADS_Canisters.isLeverOilerItem = function(item) return item == oiler end
+    slots[1], slots[2] = bottle, oiler
+    local getSlots = storage.getSlots
+    storage.getSlots = function() return slots, 8 end
+    local oil = storage.getMenuOptions(tractor, player)
+    assert(oil[1].tagText == "200 ml" and oil[1].detail == "200 / 500 ml" and oil[1].wheelText == "Take: Chain Oil Bottle")
+    assert(oil[2].tagText == "0 ml" and oil[2].detail == "0 / 300 ml" and not oil[2].paintColor)
+    local system = ADS_Config.HUD.UNIT_SYSTEM
+    ADS_Config.HUD.UNIT_SYSTEM = 2
+    oil = storage.getMenuOptions(tractor, player)
+    assert(oil[1].tagText == "6.76 fl oz" and oil[5].tagText == "2.64 gal" and oil[7].amount == "8.82 oz")
+    ADS_Config.HUD.UNIT_SYSTEM = system
+    local fluid, probes = ADS_Canisters.getCanisterFluid, 0
+    ADS_Canisters.getCanisterFluid = function(item)
+        if item == canister then
+            probes = probes + 1
+            return 1, 0, 10, {consumableKey = "motorOil", tier = "ORIGINAL"}, true
+        end
+    end
+    local empty = storage.getMenuOptions(tractor, player)[5]
+    assert(probes == 1 and empty.tagText == "0 L" and not empty.tagColor and not empty.badges
+        and empty.detail == "0 / 10 L", "empty canister never advertises the factory fill or quality")
+    ADS_Canisters.getCanisterFluid = fluid
+    storage.getSlots = getSlots
+end
 assert(storage.getItemBadges(wrenchTool) == nil,
     "hand tools show no quality or size badges")
 
 -- 3. Tool Case radial menu rendering draws uppercase badge chips with badge colors
 local renderedTexts, filledRects, renderedIcons = {}, {}, {}
+local metricLayers, brandLayers, swatches = {}, {}, {}
+-- A localized caption may wrap at any word boundary. Check the complete text in reading order.
+local function hasCaption(text)
+    if renderedTexts[text] then return true end
+    for first, last in text:gmatch("()%s+()") do
+        local a, b = renderedTexts[text:sub(1, first - 1)], renderedTexts[text:sub(last)]
+        if a and b and a.y > b.y then return true end
+    end
+    return false
+end
 local boldState = false
 Overlay = {new = function(path)
     return {
-        setUVs = function() end,
-        setDimension = function(self, width) self.width = width end,
+        setUVs = function(self, uv) self.uv = uv end,
+        setDimension = function(self, width, height) self.width, self.height = width, height end,
         setPosition = function(self, x, y) self.x, self.y = x, y end,
-        setColor = function() end, setRotation = function() end,
-        render = function(self) renderedIcons[path:match("[^/]+$")] = self end
+        setColor = function(self, r, g, b) self.r, self.g, self.b = r, g, b end, setRotation = function() end,
+        render = function(self)
+            local name = path:match("[^/]+$")
+            renderedIcons[name] = self
+            if self.r == red[1] and self.g == red[2] and self.b == red[3] then
+                swatches[#swatches + 1] = {x = self.x + self.width / 2, y = self.y + self.height / 2}
+            end
+            if name == "servicePointMetrics.dds" then
+                metricLayers[#metricLayers + 1] = {uv = self.uv, width = self.width, y = self.y, g = self.g}
+            elseif name == "brand_fendt.png" then
+                assert(path == "data/store/brands/brand_fendt.png", "resolved paths must not get the ADS directory prefix")
+                assert(math.abs(self.width * g_screenAspectRatio - 2 * self.height) < 0.00001)
+                assert(self.r == 1 and self.g == 1 and self.b == 1, "preserve logo colours")
+                brandLayers[#brandLayers + 1] = {x = self.x, y = self.y, width = self.width, height = self.height}
+            end
+        end
     }
 end}
 GuiUtils = {getUVs = function(uv) return uv end}
@@ -278,10 +420,10 @@ end
 drawFilledRect = function(_, _, _, _, r, g, b, a)
     filledRects[#filledRects + 1] = {r = r, g = g, b = b, a = a}
 end
-local function hasRectColor(color)
+local function hasRectColor(color, opacity)
     for _, rect in ipairs(filledRects) do
         if math.abs(rect.r - color[1]) < 0.001 and math.abs(rect.g - color[2]) < 0.001
-            and math.abs(rect.b - color[3]) < 0.001 then
+            and math.abs(rect.b - color[3]) < 0.001 and (opacity == nil or math.abs(rect.a - opacity) < 0.001) then
             return true
         end
     end
@@ -310,7 +452,7 @@ sy = 0.408 -- top sector (slot 1: air filter)
 hud.updateCase(player)
 renderedTexts, filledRects = {}, {}
 hud.draw()
-assert(renderedTexts["Take: Air filter"] ~= nil and renderedTexts["Take: Air filter"].bold == false,
+assert(renderedTexts["Take: Air filter"] ~= nil and renderedTexts["Take: Air filter"].bold and not boldState,
     "tool case radial menu renders the item label")
 assert(renderedTexts["S"] ~= nil and renderedTexts["S"].bold == true,
     "tool case radial menu renders bold S size badge")
@@ -320,8 +462,8 @@ assert(hasRectColor(ADS_Utils.CONSUMABLE_SIZE_BADGES.S.color),
     "S size badge draws with the size badge color")
 assert(hasRectColor(ADS_Utils.TIER_BADGES.consumable.ORIGINAL.color),
     "ORIGINAL quality badge draws with the consumable Original color")
-assert(hasRectColor({0.24, 0.23, 0.18}) and hasRectColor({0.016, 0.015, 0.011}),
-    "radial menu caption uses the rounded-rectangle inspection card border and fill")
+assert(hasRectColor({0.64, 0.77, 0.074}) and hasRectColor({0.012, 0.015, 0.014}),
+    "radial caption uses a lime accent on graphite")
 
 -- Hover slot 2 (canister): clean wheelText + ORIGINAL badge
 local angle2 = 2 * math.pi / ADS_ToolCase.getSlotCount()
@@ -329,10 +471,54 @@ sx, sy = 0.5 + math.sin(angle2) * 0.092 / g_screenAspectRatio, 0.5 - math.cos(an
 hud.updateCase(player)
 renderedTexts, filledRects = {}, {}
 hud.draw()
-assert(renderedTexts["Take: Canister — Engine oil, 10 L of 10 L"] ~= nil,
-    "canister uses clean wheelText without duplicate tier in radial menu")
+assert(hasCaption("Take: Canister") and hasCaption("Engine oil · 10 / 10 L") and renderedTexts["10 L"],
+    "canister shows the amount on the sector and localized contents below the action")
 assert(renderedTexts["ORIGINAL"] ~= nil and renderedTexts["ORIGINAL"].bold == true,
     "canister draws ORIGINAL badge chip in radial menu")
+do
+    local badge = renderedTexts.ORIGINAL
+    assert(renderedTexts["Take: Canister"].bold and renderedTexts["Take: Canister"].size == 0.016)
+    assert(renderedTexts["Engine oil · 10 / 10 L"].y < badge.y, "fluid details have a separate line")
+    assert(renderedTexts["2/8"] and renderedTexts["2/8"].bold, "case hub counts occupied slots")
+    local measure, calls = getTextWidth, 0
+    getTextWidth = function(...)
+        calls = calls + 1
+        return measure(...)
+    end
+    hud.draw()
+    assert(calls == 0, "stationary caption reuses measured lines and badge widths")
+    getTextWidth = measure
+    sx, sy = 0.5, 0.592
+    hud.updateCase(player)
+    renderedTexts = {}
+    hud.draw()
+    assert(hasCaption("Empty slot 5 of 8") and hasCaption("Free: 6"), "vacant slot reports remaining room")
+end
+
+-- Paint remains at the inner edge and in the caption, while the code and
+-- remaining fill stay on the outer edge even without focus.
+do
+    loadedGun.stored, cartridge.stored = false, false
+    assert(storage.storeItemServer(case, 3, loadedGun))
+    assert(storage.storeItemServer(case, 4, cartridge))
+    sx, sy = 0.5 + 0.092 / g_screenAspectRatio, 0.5
+    g_time = g_time + 1000
+    hud.updateCase(player)
+    renderedTexts, swatches = {}, {}
+    hud.draw()
+    assert(renderedTexts.UNI.count == 2 and renderedTexts.BRG.count == 1)
+    assert(hasCaption("Universal grease") and renderedTexts["250 g"] and hasCaption("Take: Grease Gun"))
+    assert(#swatches == 2 and swatches[1].x > 0.5 and swatches[1].x < sx and swatches[2].y < 0.4,
+        "the same red paint appears between icon and hub and beside the caption")
+    sx, sy = 0.5 + math.sin(3 * angle2) * 0.092 / g_screenAspectRatio, 0.5 - math.cos(3 * angle2) * 0.092
+    hud.updateCase(player)
+    renderedTexts, swatches = {}, {}
+    hud.draw()
+    assert(renderedTexts.UNI.count == 1 and renderedTexts.BRG.count == 2)
+    assert(hasCaption("Bearing grease") and renderedTexts["400 g"] and #swatches == 1,
+        "cartridge caption never inherits the previous gun's paint")
+    g_storeManager = nil
+end
 
 -- 4. Impact wrench zone wheel shows component tier badge when known, hides when unscanned
 hud.clearCase()
@@ -364,11 +550,17 @@ ADS_Maintenance = {
     getWorkOrder = function() return nil end,
     getConfirmedData = function() return {} end,
     getConfirmedComponentCoverage = function() return knownLevel > 0 and {level = knownLevel} or nil end,
-    getOpenZoneInspectionScope = function() return nil end
+    getOpenZoneInspectionScope = function() return {starterMotor = knownLevel >= 2} end
 }
 ADS_WorkshopDialog = {
     getComponentStatusView = function()
-        return {statusId = "normal", text = "Normal", color = {0.3, 0.8, 0.3}, metrics = {}}
+        local color = {0.3, 0.8, 0.3}
+        -- The first UTF-8 character contains 0xA0, a space in some Windows locales.
+        return {statusId = "normal", text = "Normal", description = "Ресурс", color = color, metrics = {
+            {label = "Resource", displayValue = 0.71, value = "71%", color = color},
+            {label = "Efficiency", displayValue = 0, value = "0%", color = color},
+            {label = "Load", displayValue = 0.23, value = "23%", color = color}
+        }}
     end
 }
 ADS_InspectionDialog = {
@@ -409,7 +601,39 @@ assert(renderedTexts["PREMIUM"] ~= nil and renderedTexts["PREMIUM"].bold == true
     "scanned component in wrench zone radial menu shows its PREMIUM tier badge")
 assert(hasRectColor(ADS_Utils.TIER_BADGES.component.PREMIUM.color),
     "component tier badge draws with component Premium color")
+assert(renderedTexts["Ресурс"], "wrapping a card note preserves complete UTF-8 characters")
+assert(renderedIcons["servicePointWheelArc.dds"].r == renderedIcons["servicePointWheelArc.dds"].g,
+    "a previous result awaiting a recheck stays neutral")
 
+-- Card readings never exceed the last inspection's coverage.
+for level = 1, 3 do
+    knownLevel = level
+    g_time = g_time + 1200
+    hud.update(player, impactWrench, true)
+    renderedTexts, renderedIcons, metricLayers = {}, {}, {}
+    hud.draw()
+    assert(renderedTexts.Resource and renderedTexts.Efficiency and renderedTexts.Load)
+    if level >= 2 then
+        assert(renderedIcons["servicePointWheelArc.dds"].g == 0.8, "a fresh condition colours the selected sector rim")
+    end
+    assert((renderedTexts["71%"] ~= nil) == (level >= 2) and (renderedTexts["0%"] ~= nil) == (level >= 2))
+    assert((renderedTexts["23%"] ~= nil) == (level == 3), "only full coverage reveals accumulated load")
+    local frames, stripes, fills = 0, {}, {}
+    for _, layer in ipairs(metricLayers) do
+        if layer.uv[2] == 34 then frames = frames + 1
+        elseif layer.uv[2] == 66 then stripes[layer.y] = (stripes[layer.y] or 0) + 1
+        elseif layer.g == 0.8 then fills[#fills + 1] = layer end
+    end
+    assert(frames == 15 and stripes[renderedTexts.Resource.y] == (level < 2 and 5 or nil)
+        and stripes[renderedTexts.Efficiency.y] == (level < 2 and 5 or nil)
+        and stripes[renderedTexts.Load.y] == (level < 3 and 5 or nil),
+        "only unavailable readings are striped, a measured zero stays visible")
+    if level >= 2 then
+        assert(math.abs(fills[4].width / fills[1].width - 0.55) < 1e-9
+            and math.abs(fills[4].uv[3] / fills[1].uv[3] - 0.55) < 1e-9,
+            "71% crops the fourth segment to 55% without stretching the corners")
+    end
+end
 -- Unscanned component hides its tier badge
 knownLevel = 0
 g_time = g_time + 1200
@@ -418,6 +642,16 @@ renderedTexts, filledRects = {}, {}
 hud.draw()
 assert(renderedTexts["PREMIUM"] == nil,
     "unscanned component in wrench zone radial menu does not reveal its tier badge")
+do
+    local arc = renderedIcons["servicePointWheelArc.dds"]
+    assert(arc.r == arc.g and arc.uv[2] < 128, "unscanned rims hide the component condition")
+    ADS_Components.isComponentInstalled = function() return false end
+    g_time = g_time + 1200
+    hud.update(player, impactWrench, true)
+    hud.draw()
+    assert(renderedIcons["servicePointWheelArc.dds"].uv[2] >= 128, "removed components use a dashed rim")
+    ADS_Components.isComponentInstalled = nil
+end
 
 -- Repair-wheel purchase uses the selected component and the same cart below
 -- the vehicle marker, even when there is no physical toolbox on the vehicle.
@@ -428,7 +662,15 @@ do
     ADS_Workshop.getContext = function() return {} end
     ADS_PlayerWorkshop.isLocalWorking = function() return false end
     ADS_PlayerWorkshop.getRunningSelfServiceOrder = function() return nil end
-    ADS_PlayerWorkshop.scanParts = function() return {} end
+    local nearby, scans = false, 0
+    ADS_PlayerWorkshop.scanParts = function()
+        scans = scans + 1
+        return {nearby = nearby}
+    end
+    ADS_PlayerWorkshop.getAvailableInstallParts = function(target, inventory)
+        assert(target == tractor)
+        return {starterMotor = inventory.nearby}
+    end
     ADS_PlayerWorkshop.getHandWorkOption = function() return {allowed = false, reason = "Missing part"} end
     ADS_Maintenance.PROCEDURE_TYPES = {REPAIR_COMPONENT = "repair", REPLACE_COMPONENT = "replace"}
 
@@ -520,12 +762,18 @@ do
         assert(getTextWidth(price.size, priceText) <= 0.056 / g_screenAspectRatio + 0.0001,
             "long amounts fit the sector")
     end
+    local active, idle = renderedIcons["partQualityPremium.dds"], renderedIcons["partQualityOEM.dds"]
+    assert(active.r < 0.05 and idle.r > 0.85 and not boldState, "only the selected quality uses dark ink")
+    local initialWidth = active.width
+    g_time = g_time + ADS_Config.SERVICE_POINTS.MENU_OPEN_MS
+    hud.draw()
+    assert(active.width > initialWidth and active.width < initialWidth * 1.1, "focused icon grows gently")
     assert(renderedTexts["Premium"] and not renderedTexts["OEM"] and not renderedTexts["Aftermarket"]
         and not renderedTexts["Used"], "only the aimed quality is named below the wheel")
     hud.startAction(player)
     renderedTexts = {}
     hud.draw()
-    assert(renderedTexts["Order limit"] and not renderedTexts["Added to cart. Open Parts to order."],
+    assert(renderedTexts["Order limit"] and not hasCaption("Added to cart. Open Parts to order."),
         "a rejected choice shows its reason without a success notice")
     allowAddition = true
     local soundCount = #sounds
@@ -534,34 +782,52 @@ do
     assert(#sounds == soundCount + 1 and sounds[#sounds] == "ui.toolCase.return",
         "a successful addition plays only the storage sound")
 
-    local pulseColor = {1, 0.97, 0.50}
+    -- The focus fill is opaque. Only the single expanding halo peaks at 65%.
+    local pulseColor = {0.64, 0.77, 0.074}
     mainX = 1.1
     update()
     hud.updateCase(player)
     renderedTexts, filledRects, renderedIcons = {}, {}, {}
     hud.draw()
-    assert(renderedTexts["Starter  ·  Premium"] and renderedTexts["Added to cart. Open Parts to order."],
+    assert(renderedTexts["Starter  ·  Premium"] and hasCaption("Added to cart. Open Parts to order."),
         "the selection notice names the part, quality and Parts destination")
     local action, notice = renderedTexts["Choose work"], renderedTexts["Starter  ·  Premium"]
     assert(action and math.abs(action.x - notice.x) < 0.001
         and math.abs(action.y - notice.y - 0.046) <= 1 / g_screenHeight,
         "the notice is centered beneath Choose work with the same gap as above it")
     assert(not renderedTexts["Normal"], "the notice replaces the condition card")
-    assert(renderedIcons["parts.dds"], "the ordered component and its zone carry the parts badge at once")
-    assert(not hasRectColor(pulseColor), "Parts does not pulse while its marker is offscreen")
+    assert(renderedIcons["orderCart.dds"] and not renderedIcons["parts.dds"],
+        "an item still in the cart gets the cart icon instead of the purchased box")
+    assert(not hasRectColor(pulseColor, 0.65), "Parts does not pulse while its marker is offscreen")
     update(ADS_Config.SERVICE_POINTS.REPAIR_CART_NOTICE_MS)
     hud.updateCase(player)
     renderedTexts, filledRects = {}, {}
     hud.draw()
-    assert(not renderedTexts["Added to cart. Open Parts to order."], "the selection notice expires")
+    assert(not hasCaption("Added to cart. Open Parts to order."), "the selection notice expires")
     assert(renderedTexts["Normal"], "the condition card returns after the notice")
     assert(renderedTexts["IN CART"] and not renderedTexts["BOUGHT"], "the card says the part is in the cart")
     orderState = "bought"
     update(1000)
     renderedTexts, renderedIcons = {}, {}
     hud.draw()
-    assert(renderedTexts["BOUGHT"] and not renderedTexts["IN CART"] and renderedIcons["parts.dds"],
+    assert(renderedTexts["BOUGHT"] and not renderedTexts["IN CART"] and renderedIcons["parts.dds"] and not renderedIcons["orderCart.dds"],
         "a bought part keeps the badge and changes the chip")
+    nearby = true
+    local before = scans
+    for _, state in ipairs({"bought", "cart", false}) do
+        orderState = state or nil
+        update(1000)
+        renderedTexts, renderedIcons = {}, {}
+        hud.draw()
+        assert(renderedTexts["AVAILABLE"] and renderedIcons["repairNodeCheck.dds"]
+            and not renderedIcons["parts.dds"] and not renderedIcons["orderCart.dds"], "nearby stock overrides any order badge")
+    end
+    assert(scans == before + 3, "one scan per refresh across all badges")
+    nearby, orderState = false, "bought"
+    update(1000)
+    renderedTexts, renderedIcons = {}, {}
+    hud.draw()
+    assert(renderedTexts["BOUGHT"] and not renderedIcons["repairNodeCheck.dds"], "moving away restores purchase")
     orderState = nil
     update(1000)
     renderedTexts, renderedIcons = {}, {}
@@ -575,16 +841,20 @@ do
     renderedIcons = {}
     hud.draw()
     assert(renderedIcons["parts.dds"], "Parts pill draws the parts box")
+    local initialSize = renderedTexts["Parts"].size
+    assert(renderedTexts["Parts"].bold and not boldState and renderedIcons["parts.dds"].r < 0.05,
+        "focused Parts uses a bold title and dark icon without leaking bold state")
     update(ADS_Config.SERVICE_POINTS.REPAIR_CART_PULSE_MS * 0.5)
     hud.updateCase(player)
     filledRects = {}
     hud.draw()
-    assert(hasRectColor(pulseColor), "Parts pulses when first visible even after the notice expires")
+    assert(hasRectColor(pulseColor, 0.65), "Parts pulses when first visible even after the notice expires")
+    assert(renderedTexts["Parts"].size > initialSize, "Parts grows on focus")
     update(ADS_Config.SERVICE_POINTS.REPAIR_CART_PULSE_MS)
     hud.updateCase(player)
     filledRects = {}
     hud.draw()
-    assert(not hasRectColor(pulseColor), "Parts does not keep pulsing")
+    assert(not hasRectColor(pulseColor, 0.65), "Parts does not keep pulsing")
 
     mainX, zoneX, zoneY = 1.1, 0.5, 0.5
     update()
@@ -599,8 +869,8 @@ do
     hud.startAction(player)
     renderedTexts = {}
     hud.draw()
-    assert(renderedTexts["Starter  ·  OEM"] and renderedTexts["Quality changed. Open Parts to order."]
-        and not renderedTexts["Added to cart. Open Parts to order."], "a tier change has its own notice")
+    assert(renderedTexts["Starter  ·  OEM"] and hasCaption("Quality changed. Open Parts to order.")
+        and not hasCaption("Added to cart. Open Parts to order."), "a tier change has its own notice")
 
     mainX, mainY, zoneX, zoneY = 0.5, 0.586, 0.8, 0.5
     update()
@@ -615,7 +885,7 @@ do
     assert(hud.getCaseChoice(player) == "Parts", "closing the cart resumes repair mode")
     renderedTexts, filledRects = {}, {}
     hud.draw()
-    assert(not renderedTexts["Quality changed. Open Parts to order."] and not hasRectColor(pulseColor),
+    assert(not hasCaption("Quality changed. Open Parts to order.") and not hasRectColor(pulseColor, 0.65),
         "opening the Parts dialog dismisses its feedback")
     ADS_Audio = audioBefore
 end
@@ -647,12 +917,43 @@ boxX, boxY = 0.5, 0.408
 hud.update(player, nil, true)
 renderedTexts, filledRects = {}, {}
 hud.draw()
-assert(renderedTexts["Take: Fuel Injectors (Fendt 728)"] ~= nil,
+assert(hasCaption("Take: Fuel Injectors (Fendt 728)"),
     "vehicle toolbox radial menu renders spare parts box label")
+assert(renderedTexts["1/" .. #storage.getMenuOptions(tractor, player)], "vehicle hub counts its own slots")
 assert(renderedTexts["OEM"] ~= nil and renderedTexts["OEM"].bold == true,
     "vehicle toolbox radial menu renders bold OEM quality badge")
 assert(hasRectColor(ADS_Utils.TIER_BADGES.component.OEM.color),
     "vehicle toolbox OEM badge draws with component OEM color")
+
+-- Refresh the same slot in place, including the transition back to a plain caption.
+do
+    local brand = {title = "Fendt", image = "data/store/brands/brand_fendt.png"}
+    g_brandManager = {getBrandByName = function(_, key) return key == "FENDT" and brand or nil end}
+    textureFileExists = function(path) return path == brand.image end
+    local function refresh(key)
+        partsBox.part.brandName = key
+        g_time = g_time + 1000
+        hud.update(player, nil, true)
+        renderedTexts, brandLayers = {}, {}
+        hud.draw()
+    end
+    refresh("FENDT")
+    assert(#brandLayers == 2, "one brand tag and one caption logo")
+    local tag, logo = brandLayers[1], brandLayers[2]
+    local part = renderedIcons["fuelInjectors.dds"]
+    assert(math.abs(tag.x + tag.width * 0.5 - (part.x + part.width * 0.5)) < 0.00001
+        and tag.y > part.y + part.height * 0.5, "top tag lies outward along the spoke")
+    assert(hasCaption("Take: Fuel Injectors") and renderedTexts.OEM and renderedTexts["728"])
+    assert(logo.x + logo.width < renderedTexts["728"].x and renderedTexts["728"].y < renderedTexts.OEM.y)
+    local longModel = "728 Vario Profi Plus Special Edition Wide Track"
+    partsBox.part.vehicleName = "Fendt " .. longModel
+    refresh("FENDT")
+    assert(hasCaption(longModel) and not renderedTexts[longModel], "long model wraps beside the brand logo")
+    partsBox.part.vehicleName = "Fendt 728"
+    refresh(nil)
+    assert(#brandLayers == 0 and hasCaption("Take: Fuel Injectors (Fendt 728)"))
+    g_brandManager, textureFileExists = nil, nil
+end
 
 -- 6. Vehicle and the battery terminals on the main wheel.
 do
@@ -696,16 +997,23 @@ do
     assert(requests == 0 and lastSound == "ui.radial.denied", "blocked terminals refuse the click")
     renderedTexts = {}
     hud.draw()
-    assert(renderedTexts[blockKey] ~= nil, "and show why")
+    assert(hasCaption(blockKey), "and show why")
+    assert(renderedIcons["batteryTerminalsConnect.dds"].r > 0.85, "blocked action stays on graphite")
     blockKey = nil
     step()
+    hud.draw()
+    local normalWidth = renderedIcons["batteryTerminalsConnect.dds"].width
     hud.startAction(player)
+    g_time = g_time + ADS_Config.SERVICE_POINTS.MENU_OPEN_MS / 2
+    hud.draw()
+    assert(renderedIcons["batteryTerminalsDisconnect.dds"].width < normalWidth, "terminal toggle gives press feedback")
     step()
     assert(requests == 1 and select(3, hud.getFocus()) == "ads_battery_terminals_connect",
         "the wheel stays open and offers to connect them again")
     renderedTexts = {}
     hud.draw()
-    assert(renderedTexts["ads_battery_terminals_status_disconnected"] ~= nil, "with the new state under the label")
+    assert(hasCaption("ads_battery_terminals_status_disconnected"), "with the new state under the label")
+    assert(renderedIcons["batteryTerminalsDisconnect.dds"].width == normalWidth, "press animation settles")
 
     aim(5)
     assert(select(3, hud.getFocus()) == "ads_ingame_menu_header_vehicle", "all players get Vehicle")
