@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Hasarlı biçicide biçilmemiş şeritler"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Ek ekipman bakımı"/>
+        <text name="ads_additionalEquipment_tooltip" text="Bazı modlar, jeneratörler gibi ADS'nin de bakımını yönettiği ekipmanlar ekler. Hangilerinin bakım gerektireceğini seçin. ADS diğerlerinin aşınmasını ve durumunu simüle etmeyi bırakır. Bunların atölye işleri iptal edilir ve yapılmayan işin ücreti iade edilir. Diğer araçlar ve ekipmanlar etkilenmez."/>
+        <text name="ads_additionalEquipment_all" text="Tüm ekipman"/>
+        <text name="ads_additionalEquipment_main" text="Yalnızca ana ekipman"/>
+        <text name="ads_additionalEquipment_none" text="Hiçbiri"/>
         <text name="ads_vs_field_mower_kind" text="Biçici yapısı"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Ezici"/>
         <text name="ads_vs_field_mower_hasMerger" text="Namlu birleştirici"/>

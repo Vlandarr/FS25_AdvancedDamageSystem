@@ -4995,6 +4995,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Faixas por cortar devido a danos na gadanheira"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Manutenção de equipamento adicional"/>
+        <text name="ads_additionalEquipment_tooltip" text="Alguns mods adicionam equipamento que o ADS também mantém, como geradores. Escolha qual precisa de manutenção. O ADS deixa de simular o desgaste e o estado do restante. Os trabalhos de oficina são cancelados e o que não foi feito é reembolsado. Os outros veículos e alfaias não são afetados."/>
+        <text name="ads_additionalEquipment_all" text="Todo o equipamento"/>
+        <text name="ads_additionalEquipment_main" text="Apenas o equipamento principal"/>
+        <text name="ads_additionalEquipment_none" text="Nenhum"/>
         <text name="ads_vs_field_mower_kind" text="Tipo de gadanheira"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Condicionador"/>
         <text name="ads_vs_field_mower_hasMerger" text="Agrupador de cordões"/>

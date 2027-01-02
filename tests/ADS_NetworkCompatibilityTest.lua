@@ -386,8 +386,11 @@ ADS_Config = {
     normalizeRoomHeatLoss = realConfig.normalizeRoomHeatLoss,
     normalizeStorageDischargeFactor = realConfig.normalizeStorageDischargeFactor,
     normalizeElectricityPrice = realConfig.normalizeElectricityPrice,
+    normalizeAdditionalEquipment = realConfig.normalizeAdditionalEquipment,
+    ADDITIONAL_EQUIPMENT = realConfig.ADDITIONAL_EQUIPMENT,
     getDefaultSettingValue = realConfig.getDefaultSettingValue,
     MAINTENANCE = {
+        ADDITIONAL_EQUIPMENT = 1,
         CONSUMABLES_WEAR_MULTIPLIER = 7,
         INSTANT_INSPECTION = true,
         PARK_VEHICLE = true,
@@ -568,7 +571,7 @@ assertEventRoundTrip(
 local settingsDefaults = ADS_SettingsSyncEvent.emptyNew()
 resetStream()
 settingsDefaults:writeStream(1, serverConnection)
-assertEqual(#stream, 60, "settings field count")
+assertEqual(#stream, 61, "settings field count")
 assertDeepEqual(stream[27], {"float32", 0.8}, "parked speed reuses the cooling divisor slot")
 assertEqual(stream[1][2], ADS_Config.MAINTENANCE.CONSUMABLES_WEAR_MULTIPLIER, "settings float fallback reads config")
 assertEqual(stream[3][2], ADS_Config.COMPONENTS.PASSIVE_WEAR_ENABLED, "settings bool fallback reads config")
@@ -586,6 +589,7 @@ assertDeepEqual(stream[57], {"bool", true}, "day and night rates appended")
 assertDeepEqual(stream[58], {"float32", 0.20}, "day tariff appended")
 assertDeepEqual(stream[59], {"float32", 0.10}, "night tariff appended")
 assertDeepEqual(stream[60], {"bool", true}, "mower misses appended")
+assertDeepEqual(stream[61], {"float32", 1}, "additional equipment appended")
 settingsDefaults.mowerSkipsEnabled = false
 settingsDefaults.headerSkipsEnabled = false
 resetStream()
@@ -594,6 +598,10 @@ assertDeepEqual(stream[60], {"bool", false}, "mower misses disabled")
 assertDeepEqual(stream[52], {"bool", false}, "explicitly disabled misses survive serialization")
 
 ADS_SettingsPage:generateAllSteps()
+assertDeepEqual(ADS_SettingsPage.steps.additionalEquipment.values, {1, 2, 3}, "all, main only, none")
+ADS_SettingsPage:onAdditionalEquipmentChanged(2)
+assertEqual(ADS_SettingsPage.pendingConfig.additionalEquipment, 2, "main equipment only is pending")
+assertEqual(ADS_Config.MAINTENANCE.ADDITIONAL_EQUIPMENT, 1, "preview keeps the live choice")
 ADS_SettingsPage:onParkedThermalSpeedChanged(1)
 assertEqual(ADS_SettingsPage.pendingConfig.parkedThermalSpeed, 0.5, "half rate")
 ADS_SettingsPage:onParkedThermalSpeedChanged(6)

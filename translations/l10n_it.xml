@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Strisce non falciate con la falciatrice danneggiata"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Manutenzione delle attrezzature aggiuntive"/>
+        <text name="ads_additionalEquipment_tooltip" text="Alcune mod aggiungono attrezzature gestite da ADS, come i generatori. Scegli quali richiedono manutenzione. ADS smette di simulare usura e condizioni delle altre. I loro lavori in officina vengono annullati e la parte non eseguita rimborsata. Gli altri veicoli e attrezzi non sono interessati."/>
+        <text name="ads_additionalEquipment_all" text="Tutte le attrezzature"/>
+        <text name="ads_additionalEquipment_main" text="Solo l'attrezzatura principale"/>
+        <text name="ads_additionalEquipment_none" text="Nessuna"/>
         <text name="ads_vs_field_mower_kind" text="Tipo di falciatrice"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Condizionatore"/>
         <text name="ads_vs_field_mower_hasMerger" text="Raggruppatore di andane"/>

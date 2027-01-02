@@ -469,7 +469,11 @@ local loadedImplement = makeImplementVehicle({ uniqueId = "imp_loaded", spec_plo
 vehiclesByUniqueId["imp_loaded"] = loadedImplement
 loadedImplement:onLoad(nil)
 loadedImplement:onPostLoad(nil)
+local servicePoints, settingAppliedTo = ADS_ServicePoints, nil
+ADS_ServicePoints = {updateOptionalMaintenance = function(v) settingAppliedTo = ADS_Main.vehicles[v.uniqueId] end}
 loadedImplement:onLoadEnd(nil)
+ADS_ServicePoints = servicePoints
+equal(settingAppliedTo, loadedImplement, "the setting for additional equipment applies once registered")
 equal(ADS_Main.vehicles["imp_loaded"], loadedImplement, "loaded implement registers on onLoadEnd")
 equal(ADS_Main.numVehicles, 1, "numVehicles increments for loaded implement")
 equal(loadedImplement.spec_AdvancedDamageSystemImplement.registeredUniqueId, "imp_loaded", "registeredUniqueId saved")
@@ -922,6 +926,14 @@ local excludedXml = createXmlStorage()
 reloadedImp:saveToXMLFile(excludedXml, "vehicles.vehicle(0).AdvancedDamageSystemImplement")
 equal(excludedXml.values["vehicles.vehicle(0).ADSImplement#isExcludedByPlayer"], true, "save writes excluded=true")
 equal(excludedXml.values["vehicles.vehicle(0).ADSImplement#isSimulationInactive"], false, "excluded save writes inactive=false")
+
+-- The setting for additional equipment holds the flag; the player's own choice is saved.
+reloadedImp.spec_AdvancedDamageSystemImplement.playerExclusion = false
+equal(reloadedImp:setADSImplementPlayerExcluded(false), false, "the setting holds the flag")
+local heldXml = createXmlStorage()
+reloadedImp:saveToXMLFile(heldXml, "vehicles.vehicle(0).AdvancedDamageSystemImplement")
+equal(heldXml.values["vehicles.vehicle(0).ADSImplement#isExcludedByPlayer"], false, "save writes the player's own choice")
+reloadedImp.spec_AdvancedDamageSystemImplement.playerExclusion = nil
 
 -- resetVehicles=true preserves isExcludedByPlayer and resets isSimulationInactive.
 local resetXml = createXmlStorage({

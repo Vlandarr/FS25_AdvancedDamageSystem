@@ -23,6 +23,7 @@ Changelog 0.13.8.0:
 - Optional 12 V batteries let the FD-200 dispenser and OD-65 drain cart pump without an outlet. An extra tank raises the OD-65 capacity from 65 to 90 L.
 - Increased waste tank capacity on the SU-400, WB-600 and IVECO Daily. You can now store the FC20 diesel can in toolboxes and cases with canister slots.
 - Compatible mods can draw power with the engine off and check available voltage and current.
+- Compatible mods can offer several separately serviced machines in one housing, such as twin-engine generators. A new setting decides whether all of this equipment, only the main unit or none of it needs maintenance.
 - Fixed charging and fuel consumption issues, improved multiplayer feedback for blocked fluid transfers and made it easier to repack wall-mounted equipment.
 - Fixed numeric fields getting stuck at zero in Vehicle Setup and an error when returning to the main menu with Real Traffic Vehicles & Pedestrians.
 
@@ -452,6 +453,7 @@ Changelog 0.13.8.0:
 - Mit optionalen 12-V-Batterien können der Flüssigkeitsspender FD-200 und der Ölauffangwagen OD-65 ohne Steckdose pumpen. Ein Zusatztank erhöht das Fassungsvermögen des OD-65 von 65 auf 90 l.
 - Größere Altflüssigkeitstanks für SU-400, WB-600 und IVECO Daily. Der Dieselkanister FC20 passt jetzt in Werkzeugkästen und Koffer mit Kanisterplätzen.
 - Kompatible Mods können bei abgestelltem Motor Strom beziehen und verfügbare Spannung und Stromstärke abfragen.
+- Kompatible Mods können mehrere getrennt gewartete Maschinen in einem Gehäuse anbieten, etwa Generatoren mit zwei Motoren. Eine neue Einstellung legt fest, ob die gesamte Ausrüstung, nur das Hauptgerät oder nichts davon Wartung braucht.
 - Fehler beim Laden und Kraftstoffverbrauch behoben. Im Mehrspielermodus werden abgelehnte Flüssigkeitstransfers besser erklärt. Wandgeräte lassen sich leichter wieder verpacken.
 - Fehler bei auf null festhängenden Zahlenfeldern in der Fahrzeugkonfiguration und bei der Rückkehr ins Hauptmenü mit Real Traffic Vehicles & Pedestrians behoben.
 
@@ -874,6 +876,7 @@ Changelog 0.13.8.0:
 - Des batteries de 12 V en option permettent au distributeur FD-200 et au chariot de vidange OD-65 de pomper sans prise de courant. Un réservoir supplémentaire porte la capacité de l’OD-65 de 65 à 90 l.
 - Capacité des réservoirs de fluides usagés augmentée sur la SU-400, le WB-600 et l’IVECO Daily. Le bidon de gazole FC20 se range désormais dans les coffres et mallettes acceptant les bidons.
 - Les mods compatibles peuvent consommer du courant moteur arrêté et vérifier la tension et l’intensité disponibles.
+- Les mods compatibles peuvent réunir plusieurs machines entretenues séparément dans un même carter, comme un groupe électrogène à deux moteurs. Un nouveau réglage détermine si tous ces équipements, seulement le principal ou aucun nécessitent un entretien.
 - Correction de problèmes de recharge et de consommation de carburant. Les refus de transfert de fluides en multijoueur sont mieux expliqués. Les équipements muraux sont plus faciles à remballer.
 - Correction des champs numériques bloqués à zéro dans la configuration du véhicule et d’une erreur au retour au menu principal avec Real Traffic Vehicles & Pedestrians.
 

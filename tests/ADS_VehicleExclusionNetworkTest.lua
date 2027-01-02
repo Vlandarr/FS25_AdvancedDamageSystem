@@ -325,4 +325,115 @@ values = {}
 ev:saveToXMLFile(xml, key)
 assert(values[slot .. "#uniqueId"] == "case" and values[key .. "#UEYItem"] == nil)
 assert(values[key .. "#componentsState"] == nil and values[key .. "#acceleratorPedalLimit"] == nil)
+
+-- The setting for additional equipment excludes registered targets through the same
+-- flag, keeps the player's own choice apart and returns to it.
+do
+    if ADS_ServicePoints == nil then dofile("scripts/core/ADS_ServicePoints.lua") end
+    local S, R, CHOICE = ADS_ServicePoints, ADS_VehicleExclusionRequestEvent, ADS_Config.ADDITIONAL_EQUIPMENT
+    g_server = nil
+    ADS_Main = {vehicles = {}}
+    local function member(id)
+        local v, spec = vehicle(true, FillType.DIESEL)
+        v.uniqueId, v.rootNode, ADS_Main.vehicles[id] = id, 1, v
+        return v, spec
+    end
+    local main, ms = member("main")
+    local second, ss = member("second")
+    local third, ts = member("third")
+    local other = member("other")
+    second.getAttacherVehicle = function() return main end
+    third.getAttacherVehicle = second.getAttacherVehicle
+    local released, disconnect = {}, ADS_Electrical.disconnectVehiclePower
+    ADS_Electrical.disconnectVehiclePower = function(v) released[v] = true; return disconnect(v) end
+    local function choose(choice)
+        ADS_Config.MAINTENANCE.ADDITIONAL_EQUIPMENT = choice
+        ADS_Config.notifyConfigValuesChanged()
+    end
+    local function assertExcluded(first, next, last, message)
+        assert(main:getIsADSExcluded() == first and second:getIsADSExcluded() == next
+            and third:getIsADSExcluded() == last and not other:getIsADSExcluded(), message)
+    end
+    local function savedChoice(v)
+        local saved
+        v:saveToXMLFile({setValue = function(_, k, value)
+            if k == "v#isExcludedByPlayer" then saved = value end
+        end}, "v")
+        return saved
+    end
+    local function register(isOptional)
+        assert(S.registerServiceAssembly(main, {targets = {main, second, third}, resolve = noop,
+            optionalMaintenance = isOptional}))
+    end
+
+    assert(third:setADSPlayerExcluded(true))
+    register(true)
+    assertExcluded(false, false, true, "all equipment: only the player's own exclusion")
+    assert(R.canSetExcluded(second, true) and R.canSetExcluded(third, false))
+    choose(CHOICE.MAIN)
+    assertExcluded(false, true, true, "main only")
+    assert(released[second] and not released[main], "leads come off the excluded engine")
+    assert(savedChoice(second) == false and savedChoice(third) == true, "the save keeps the player's choice")
+    assert(R.canSetExcluded(main, true) and not R.canSetExcluded(second, false) and not R.canSetExcluded(third, false))
+    local done, reason = second:setADSPlayerExcluded(false)
+    assert(not done and reason == "setting" and second:getIsADSExcluded(), "nor by the console")
+    choose(CHOICE.NONE)
+    assertExcluded(true, true, true, "none")
+    choose(CHOICE.ALL)
+    assertExcluded(false, false, true, "the player's choice returns")
+    assert(ms.playerExclusion == nil and ss.playerExclusion == nil and ts.playerExclusion == nil)
+    assert(savedChoice(third) == true and R.canSetExcluded(third, false))
+
+    -- Every end of a registration returns the choice as well.
+    choose(CHOICE.NONE)
+    register(false)
+    assertExcluded(false, false, true, "the mod opts out")
+    register(true)
+    assertExcluded(true, true, true, "registration applies the current setting")
+    assert(S.registerServiceAssembly(main, {targets = {main}, resolve = noop, optionalMaintenance = true}))
+    assertExcluded(true, false, true, "a target that left")
+    register(true)
+    assert(S.unregisterServiceAssembly(main))
+    assertExcluded(false, false, true, "unregistered")
+    register(true)
+    main.isDeleting = true
+    S.onVehicleDelete(main)
+    assert(not second:getIsADSExcluded() and third:getIsADSExcluded(), "the host is gone")
+    main.isDeleting = nil
+    assert(main:getIsADSExcluded() and ms.playerExclusion == false)
+    ADS_VehicleExclusionEvent.setExcludedBySetting(main, false)
+
+    -- A vehicle that ADS has not finished loading waits; clients only follow the server.
+    ADS_Main.vehicles.second = nil
+    main.isServer = false
+    register(true)
+    assertExcluded(false, false, true, "not yet, and not on a client")
+    main.isServer, ADS_Main.vehicles.second, ADS_Main.numVehicles = true, nil, 0
+    VehiclePropertyState, second.propertyState, second.ownerFarmId = {OWNED = 1}, 1, 0
+    ss.onUpdateTimer, second.updateVehicleStateSnapshot = ADS_Config.SPECIALIZATION.UPDATE_DELAY, noop
+    local _, message = pcall(second.onUpdate, second, 100)
+    assert(ADS_Main.vehicles.second == second, message)
+    S.updateOptionalMaintenance(other)
+    assertExcluded(false, true, true, "applied once it is in the fleet")
+
+    -- A workshop job is cancelled first. Without its refund the vehicle stays in ADS.
+    choose(CHOICE.ALL)
+    local cancel, result, cancelled = ADS_Maintenance.cancelWorkOrder, "refundFailed", 0
+    ADS_Maintenance.cancelWorkOrder = function(v)
+        cancelled = cancelled + 1
+        assert(v == second and not v:getIsADSExcluded())
+        if result == nil then ss.workOrder = nil end
+        return result == nil, result
+    end
+    ss.workOrder = {status = ADS_Maintenance.WORK_ORDER_STATUS.RUNNING, procedures = {}}
+    choose(CHOICE.MAIN)
+    assert(cancelled == 1 and not second:getIsADSExcluded() and ss.playerExclusion == nil)
+    result = nil
+    choose(CHOICE.MAIN)
+    assert(cancelled == 2 and second:getIsADSExcluded() and ss.workOrder == nil)
+    choose(CHOICE.ALL)
+    ADS_Maintenance.cancelWorkOrder = cancel
+    ADS_Electrical.disconnectVehiclePower = disconnect
+    S.resetServiceAssemblies()
+end
 print("Vehicle exclusion and stream alignment passed")

@@ -236,6 +236,41 @@ S.resetServiceAssemblies()
 assert(not S.isServiceTarget(one))
 
 -- ----------------------------------------------------------
+--              MAINTENANCE FOR ADDITIONAL EQUIPMENT
+-- ----------------------------------------------------------
+
+local CHOICE, maintenance = ADS_Config.ADDITIONAL_EQUIPMENT, ADS_Config.MAINTENANCE
+local function optional(mainTarget, targets, host)
+    return S.registerServiceAssembly(host or one, {targets = targets or {one, two}, resolve = bySide(two),
+        optionalMaintenance = true, mainTarget = mainTarget})
+end
+local function atHousing(x, current)
+    nodes[player.rootNode][1] = x
+    return (S.resolveServiceTarget(one, player, {current = current}))
+end
+local ok, reason = optional(tractor)
+assert(not ok and reason == "invalidMainTarget" and not S.isServiceTarget(one))
+assert(optional())
+assert(atHousing(-3) == one and atHousing(3) == two, "all equipment: the callback chooses")
+maintenance.ADDITIONAL_EQUIPMENT = CHOICE.MAIN
+calls = 0
+assert(atHousing(3, two) == one and atHousing(-3) == one and calls == 0, "main only: the housing is the host's engine")
+assert(S.resolveServiceTarget(two, player, {isRetained = true, current = two}) == nil, "the other engine is not kept")
+assert(S.isMaintenanceDisabled(two) and not S.isMaintenanceDisabled(one) and not S.isMaintenanceDisabled(tractor))
+assert(optional(two) and atHousing(-3) == two and S.isMaintenanceDisabled(one), "the mod names the main engine")
+two.attacher = nil
+assert(atHousing(3) == nil and not S.isMaintenanceDisabled(two), "no other engine replaces a detached main one")
+two.attacher = one
+assert(optional(nil, {two}) and atHousing(-3) == two, "the first target, when the host is none")
+maintenance.ADDITIONAL_EQUIPMENT = CHOICE.NONE
+local target, handled = S.resolveServiceTarget(one, player, {})
+assert(target == nil and handled and S.isMaintenanceDisabled(two) and not S.isMaintenanceDisabled(one))
+assert(register(one, {one, two}) and atHousing(3) == two and not S.isMaintenanceDisabled(two),
+    "a mod that did not opt in ignores the setting")
+maintenance.ADDITIONAL_EQUIPMENT = CHOICE.ALL
+S.resetServiceAssemblies()
+
+-- ----------------------------------------------------------
 --                    BARE-HAND TARGETING
 -- ----------------------------------------------------------
 

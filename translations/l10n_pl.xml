@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Nieskoszone pasy przy uszkodzeniu kosiarki"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Konserwacja dodatkowego wyposażenia"/>
+        <text name="ads_additionalEquipment_tooltip" text="Niektóre mody dodają wyposażenie serwisowane przez ADS, na przykład generatory. Wybierz, które z nich wymaga konserwacji. Dla pozostałego ADS przestaje symulować zużycie i stan. Zlecenia warsztatowe są anulowane, a niewykonane prace zwracane. Inne pojazdy i narzędzia pozostają bez zmian."/>
+        <text name="ads_additionalEquipment_all" text="Całe wyposażenie"/>
+        <text name="ads_additionalEquipment_main" text="Tylko główne wyposażenie"/>
+        <text name="ads_additionalEquipment_none" text="Brak"/>
         <text name="ads_vs_field_mower_kind" text="Konstrukcja kosiarki"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Kondycjoner"/>
         <text name="ads_vs_field_mower_hasMerger" text="Zgarniacz pokosu"/>

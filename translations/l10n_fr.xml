@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="L’entraînement de la faucheuse est endommagé et le carter présente des traces d’huile."/>
         <text name="ads_mowerSkips_label" text="Bandes non fauchées en cas de dégâts"/>
         <text name="ads_mowerSkips_tooltip" text="Une faucheuse endommagée peut laisser des bandes d’herbe intacte. Vous pouvez les faucher au second passage. Ce réglage agit uniquement sur les bandes. Les dégâts peuvent toujours ralentir ou arrêter la faucheuse."/>
+        <text name="ads_additionalEquipment_label" text="Entretien des équipements supplémentaires"/>
+        <text name="ads_additionalEquipment_tooltip" text="Certains mods ajoutent des équipements entretenus par ADS, comme des groupes électrogènes. Choisissez lesquels nécessitent un entretien. ADS ne simule plus l'usure ni l'état des autres. Leurs travaux en atelier sont annulés et la part non réalisée est remboursée. Les autres véhicules et outils ne sont pas concernés."/>
+        <text name="ads_additionalEquipment_all" text="Tous les équipements"/>
+        <text name="ads_additionalEquipment_main" text="Équipement principal uniquement"/>
+        <text name="ads_additionalEquipment_none" text="Aucun"/>
         <text name="ads_vs_field_mower_kind" text="Type de faucheuse"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Conditionneur"/>
         <text name="ads_vs_field_mower_hasMerger" text="Regroupeur d’andains"/>

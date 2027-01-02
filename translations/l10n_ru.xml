@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="Привод косилки повреждён, на корпусе редуктора видны следы масла."/>
         <text name="ads_mowerSkips_label" text="Пропуски при повреждении косилки"/>
         <text name="ads_mowerSkips_tooltip" text="Повреждённая косилка может оставлять полосы нескошенной травы. Их можно скосить вторым проходом. Настройка влияет только на пропуски. Повреждение по-прежнему может замедлить или остановить косилку."/>
+        <text name="ads_additionalEquipment_label" text="Обслуживание дополнительного оборудования"/>
+        <text name="ads_additionalEquipment_tooltip" text="Некоторые моды добавляют оборудование, которое тоже обслуживается в ADS, например генераторы. Выберите, какому из него нужно обслуживание. Для остального ADS перестанет моделировать износ и состояние. Работы в мастерской отменяются, за невыполненное возвращаются деньги. Другая техника и орудия не затрагиваются."/>
+        <text name="ads_additionalEquipment_all" text="Всё оборудование"/>
+        <text name="ads_additionalEquipment_main" text="Только основное"/>
+        <text name="ads_additionalEquipment_none" text="Никакое"/>
         <text name="ads_vs_field_mower_kind" text="Тип режущего аппарата"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Плющилка"/>
         <text name="ads_vs_field_mower_hasMerger" text="Механизм сведения валка"/>

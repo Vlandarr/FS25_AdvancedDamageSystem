@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Ongemaaide stroken door maaierschade"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Onderhoud voor extra uitrusting"/>
+        <text name="ads_additionalEquipment_tooltip" text="Sommige mods voegen uitrusting toe die ADS ook onderhoudt, zoals generatoren. Kies hoeveel daarvan onderhoud nodig heeft. Voor de rest simuleert ADS geen slijtage en staat meer. Werkplaatsopdrachten daarvoor worden geannuleerd en niet uitgevoerd werk wordt terugbetaald. Andere voertuigen en werktuigen blijven ongewijzigd."/>
+        <text name="ads_additionalEquipment_all" text="Alle uitrusting"/>
+        <text name="ads_additionalEquipment_main" text="Alleen hoofduitrusting"/>
+        <text name="ads_additionalEquipment_none" text="Geen"/>
         <text name="ads_vs_field_mower_kind" text="Maaierconstructie"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Kneuzer"/>
         <text name="ads_vs_field_mower_hasMerger" text="Zwadgroepeerder"/>

@@ -210,6 +210,7 @@ local SETTINGS_ACCESS_RULES = {
     {"ads_passiveWear"},
     {"ads_headerSkips"},
     {"ads_mowerSkips"},
+    {"ads_additionalEquipment"},
     {"ads_reinitializeVehicles"},
     {"ads_systemStressRate"},
     {"ads_batteryCapacity"},
@@ -648,6 +649,12 @@ function M:initializeSettingsPageControls(targetPage)
         "onMowerSkipsChanged",
         g_i18n:getText("ads_mowerSkips_label"),
         g_i18n:getText("ads_mowerSkips_tooltip")
+    )
+    page.ads_additionalEquipment = M:addMultiTextOption(
+        page, "onAdditionalEquipmentChanged",
+        M.steps.additionalEquipment.texts,
+        g_i18n:getText("ads_additionalEquipment_label"),
+        g_i18n:getText("ads_additionalEquipment_tooltip")
     )
     page.ads_reinitializeVehicles = M:addButtonOption(
         page,
@@ -1149,6 +1156,9 @@ function M:updateADSSettings(currentPage)
     currentPage.ads_passiveWear:setIsChecked(pending.passiveWearEnabled, false, false)
     currentPage.ads_headerSkips:setIsChecked(pending.headerSkipsEnabled, false, false)
     currentPage.ads_mowerSkips:setIsChecked(pending.mowerSkipsEnabled, false, false)
+    if currentPage.ads_additionalEquipment ~= nil then
+        setIndex(currentPage.ads_additionalEquipment, steps.additionalEquipment.values, pending.additionalEquipment)
+    end
     currentPage.ads_warningMessages:setIsChecked(pending.enableWarningMessages, false, false)
     currentPage.ads_aiOverloadAndOverheatControl:setIsChecked(pending.aiOverloadControl, false, false)
     currentPage.ads_contractVehicleProtection:setIsChecked(pending.contractVehicleProtection, false, false)
@@ -1273,6 +1283,9 @@ function M:onHeaderSkipsChanged(state)
 end
 function M:onMowerSkipsChanged(state)
     setPendingValue("mowerSkipsEnabled", (state == BinaryOptionElement.STATE_RIGHT))
+end
+function M:onAdditionalEquipmentChanged(state)
+    setPendingValue("additionalEquipment", M.steps.additionalEquipment.values[state])
 end
 
 function M.showReinitializeVehiclesResult(reinitializedCount, busyCount, skippedCount)
@@ -1957,6 +1970,15 @@ function M:generateAllSteps()
             g_i18n:getText("ads_thermal_mild"),
             g_i18n:getText("ads_thermal_default"),
             g_i18n:getText("ads_thermal_aggressive"),
+        }
+    }
+
+    self.steps.additionalEquipment = {
+        values = {ADS_Config.ADDITIONAL_EQUIPMENT.ALL, ADS_Config.ADDITIONAL_EQUIPMENT.MAIN, ADS_Config.ADDITIONAL_EQUIPMENT.NONE},
+        texts = {
+            g_i18n:getText("ads_additionalEquipment_all"),
+            g_i18n:getText("ads_additionalEquipment_main"),
+            g_i18n:getText("ads_additionalEquipment_none")
         }
     }
 

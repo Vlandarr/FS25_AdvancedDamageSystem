@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="Der Mähwerksantrieb ist beschädigt und am Getriebegehäuse sind Ölspuren sichtbar."/>
         <text name="ads_mowerSkips_label" text="Ungemähte Streifen bei Mähwerksschäden"/>
         <text name="ads_mowerSkips_tooltip" text="Ein beschädigtes Mähwerk kann ungemähte Streifen zurücklassen. Du kannst sie in einem zweiten Durchgang mähen. Die Einstellung betrifft nur die Streifen. Schäden können das Mähwerk weiterhin verlangsamen oder stoppen."/>
+        <text name="ads_additionalEquipment_label" text="Wartung für Zusatzausrüstung"/>
+        <text name="ads_additionalEquipment_tooltip" text="Manche Mods fügen weitere Ausrüstung hinzu, die ADS wartet, zum Beispiel Generatoren. Lege fest, wie viel davon Wartung braucht. Für den Rest simuliert ADS Verschleiß und Zustand nicht mehr. Laufende Werkstattaufträge dafür werden abgebrochen und nicht ausgeführte Arbeiten erstattet. Andere Fahrzeuge und Geräte sind nicht betroffen."/>
+        <text name="ads_additionalEquipment_all" text="Gesamte Ausrüstung"/>
+        <text name="ads_additionalEquipment_main" text="Nur Hauptgerät"/>
+        <text name="ads_additionalEquipment_none" text="Keine"/>
         <text name="ads_vs_field_mower_kind" text="Mähwerksbauart"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Aufbereiter"/>
         <text name="ads_vs_field_mower_hasMerger" text="Schwadführung"/>

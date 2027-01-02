@@ -81,6 +81,7 @@ local SETTINGS_SCHEMA = {
     { "electricityDayPrice", "float", { "ELECTRICITY", "DAY_PRICE" } },
     { "electricityNightPrice", "float", { "ELECTRICITY", "NIGHT_PRICE" } },
     { "mowerSkipsEnabled", "bool", { "COMPONENTS", "MOWER_SKIPS_ENABLED" } },
+    { "additionalEquipment", "float", { "MAINTENANCE", "ADDITIONAL_EQUIPMENT" } },
 }
 
 local STREAM_WRITERS = {
@@ -146,6 +147,8 @@ local function normalizeSetting(definition, value)
         return ADS_Config.normalizeRoomHeatLoss(value)
     elseif path[1] == "ELECTRICITY" and kind == "float" then
         return ADS_Config.normalizeElectricityPrice(path[2], value)
+    elseif key == "additionalEquipment" then
+        return ADS_Config.normalizeAdditionalEquipment(value)
     elseif key == "puddleFadeSpeed" then
         return math.clamp(tonumber(value) or 1, 0, 10)
     end

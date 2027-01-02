@@ -4063,6 +4063,8 @@ ADS_Config = {
 -- ==========================================================
 
     MAINTENANCE = {
+        -- ADDITIONAL_EQUIPMENT.ALL: maintain all equipment that other mods register as optional.
+        ADDITIONAL_EQUIPMENT = 1,
         -- Real time between network updates that carry only work progress.
         PROGRESS_SYNC_INTERVAL_MS = 5000,
         PLAYER_PROGRESS_SYNC_INTERVAL_MS = 1000, -- the player's own work, shown on the HUD
@@ -7811,6 +7813,9 @@ function ADS_Config.usesFramedDigitalDashboard(vehicle)
     return dashboardInRange(vehicle, ADS_Config.HUD.MATRIX_LAST_YEAR + 1, ADS_Config.HUD.DIGITAL_LAST_YEAR)
 end
 
+-- Which targets of an optional service assembly ADS maintains (ADS_ServicePoints).
+ADS_Config.ADDITIONAL_EQUIPMENT = {ALL = 1, MAIN = 2, NONE = 3}
+
 function ADS_Config.isSimplifiedServiceEnabled()
     return ADS_Config.USED_FLUIDS.MANUAL_DRAIN_ENABLED == false
 end
@@ -7875,6 +7880,14 @@ function ADS_Config.normalizeStorageDischargeFactor(value)
     return math.floor(math.clamp(value, 0, 2) * 2 + 0.5) / 2
 end
 
+function ADS_Config.normalizeAdditionalEquipment(value)
+    value = tonumber(value)
+    for _, choice in pairs(ADS_Config.ADDITIONAL_EQUIPMENT) do
+        if value == choice then return choice end
+    end
+    return ADS_Config.getDefaultSettingValue("MAINTENANCE.ADDITIONAL_EQUIPMENT")
+end
+
 function ADS_Config.normalizeElectricityPrice(key, value)
     local range = ADS_Config.ELECTRICITY.PRICE_TUNING
     value = tonumber(value)
@@ -7903,6 +7916,8 @@ local CONFIG_PERSISTENCE_FIELDS = {
     { xmlKey = "VEHICLE_LIFESPAN", valueType = "float", configPath = "COMPONENTS.VEHICLE_LIFESPAN" },
     { xmlKey = "HEADER_SKIPS_ENABLED", valueType = "bool", configPath = "COMPONENTS.HEADER_SKIPS_ENABLED" },
     { xmlKey = "MOWER_SKIPS_ENABLED", valueType = "bool", configPath = "COMPONENTS.MOWER_SKIPS_ENABLED" },
+    { xmlKey = "ADDITIONAL_EQUIPMENT_MAINTENANCE", valueType = "float", configPath = "MAINTENANCE.ADDITIONAL_EQUIPMENT",
+        normalize = function(value) return ADS_Config.normalizeAdditionalEquipment(value) end },
     { xmlKey = "PASSIVE_WEAR_ENABLED", valueType = "bool", configPath = "COMPONENTS.PASSIVE_WEAR_ENABLED" },
     { xmlKey = "SYSTEM_STRESS_GLOBAL_MULTIPLIER", valueType = "float", configPath = "COMPONENTS.SYSTEM_STRESS_GLOBAL_MULTIPLIER" },
     { xmlKey = "ENABLE_WARNING_MESSAGES", valueType = "bool", configPath = "SPECIALIZATION.ENABLE_WARNING_MESSAGES" },
@@ -8072,6 +8087,9 @@ function ADS_Config.notifyConfigValuesChanged()
     end
     if ADS_InspectionDialog ~= nil and ADS_InspectionDialog.onServiceModeChanged ~= nil then
         ADS_InspectionDialog.onServiceModeChanged()
+    end
+    if ADS_ServicePoints ~= nil and ADS_ServicePoints.updateOptionalMaintenance ~= nil then
+        ADS_ServicePoints.updateOptionalMaintenance()
     end
     if ADS_TriWallPallet ~= nil and ADS_TriWallPallet.onConfigChanged ~= nil then
         ADS_TriWallPallet.onConfigChanged()

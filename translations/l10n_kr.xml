@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="예초기 손상 시 미예초 구간"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="추가 장비 정비"/>
+        <text name="ads_additionalEquipment_tooltip" text="일부 모드는 발전기처럼 ADS가 함께 관리하는 장비를 추가합니다. 정비가 필요한 범위를 선택하세요. 나머지 장비는 ADS가 마모와 상태를 더 이상 시뮬레이션하지 않습니다. 해당 장비의 작업장 작업은 취소되고 완료되지 않은 작업은 환불됩니다. 다른 차량과 작업기에는 영향이 없습니다."/>
+        <text name="ads_additionalEquipment_all" text="모든 장비"/>
+        <text name="ads_additionalEquipment_main" text="주 장비만"/>
+        <text name="ads_additionalEquipment_none" text="없음"/>
         <text name="ads_vs_field_mower_kind" text="예초기 구조"/>
         <text name="ads_vs_field_mower_hasConditioner" text="컨디셔너"/>
         <text name="ads_vs_field_mower_hasMerger" text="줄 모음 장치"/>

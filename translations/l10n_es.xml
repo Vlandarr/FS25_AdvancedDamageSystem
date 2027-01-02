@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Franjas sin segar por daños en la segadora"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Mantenimiento de equipos adicionales"/>
+        <text name="ads_additionalEquipment_tooltip" text="Algunos mods añaden equipos que ADS también mantiene, como generadores. Elige cuáles necesitan mantenimiento. ADS dejará de simular el desgaste y el estado del resto. Sus trabajos de taller se cancelan y se reembolsa lo no realizado. No afecta a otros vehículos ni aperos."/>
+        <text name="ads_additionalEquipment_all" text="Todos los equipos"/>
+        <text name="ads_additionalEquipment_main" text="Solo el equipo principal"/>
+        <text name="ads_additionalEquipment_none" text="Ninguno"/>
         <text name="ads_vs_field_mower_kind" text="Tipo de segadora"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Acondicionador"/>
         <text name="ads_vs_field_mower_hasMerger" text="Agrupador de hileras"/>

@@ -827,6 +827,9 @@ function AdvancedDamageSystem:setADSPlayerExcluded(isExcluded, noEventSend)
         return false, "default"
     end
 
+    -- The setting for additional equipment holds the flag (ADS_VehicleExclusionEvent).
+    if spec.playerExclusion ~= nil then return false, "setting" end
+
     local requestedValue = isExcluded == true
     if spec.isExcludedByPlayer == requestedValue then
         return false, "unchanged"
@@ -1125,7 +1128,8 @@ function AdvancedDamageSystem:saveToXMLFile(xmlFile, key, usedModNames)
     -- Settle pending passive simulation without changing its scheduling mode.
     AdvancedDamageSystem.flushInactiveSimulation(self, true)
     if spec ~= nil and not AdvancedDamageSystem.getIsExclusionLockedByDefault(self) then
-        xmlFile:setValue(key .. "#isExcludedByPlayer", spec.isExcludedByPlayer == true)
+        xmlFile:setValue(key .. "#isExcludedByPlayer",
+            (spec.playerExclusion == nil and spec.isExcludedByPlayer or spec.playerExclusion) == true)
         local schedule = spec.adsUpdateSchedule
         local inactiveMode = schedule ~= nil and schedule.slow == true
             or (schedule == nil and spec.adsUpdateInactiveOnLoad == true)
@@ -1787,6 +1791,7 @@ local function registerVehicle(vehicle)
             wasRedTapeInitialized = ADS_UsedVehicles.initializeRedTapeVehicle(vehicle, redTapeScheme, true)
         end
         ADS_UsedVehicles.migrateRedTapeServiceBaseline(vehicle)
+        ADS_ServicePoints.updateOptionalMaintenance(vehicle)
 
         local ueyItem = ADS_UsedVehicles.getUEYItem(vehicle)
         local wasUEYInitialized = false

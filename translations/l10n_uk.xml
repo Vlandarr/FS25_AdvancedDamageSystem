@@ -4996,6 +4996,11 @@
         <text name="ads_inspection_finding_mower_drive_leak" text="The mower drive is damaged and the gearbox housing is oily."/>
         <text name="ads_mowerSkips_label" text="Нескошені смуги через пошкодження косарки"/>
         <text name="ads_mowerSkips_tooltip" text="A damaged mower can leave strips of uncut grass. You can cut them on a second pass. This setting controls missed strips only. Damage can still slow or stop the mower."/>
+        <text name="ads_additionalEquipment_label" text="Обслуговування додаткового обладнання"/>
+        <text name="ads_additionalEquipment_tooltip" text="Деякі моди додають обладнання, яке теж обслуговується в ADS, наприклад генератори. Виберіть, яке з нього потребує обслуговування. Для решти ADS перестане моделювати знос і стан. Роботи в майстерні скасовуються, за невиконане повертаються гроші. Інша техніка та знаряддя не змінюються."/>
+        <text name="ads_additionalEquipment_all" text="Усе обладнання"/>
+        <text name="ads_additionalEquipment_main" text="Лише основне"/>
+        <text name="ads_additionalEquipment_none" text="Жодне"/>
         <text name="ads_vs_field_mower_kind" text="Тип косарки"/>
         <text name="ads_vs_field_mower_hasConditioner" text="Плющилка"/>
         <text name="ads_vs_field_mower_hasMerger" text="Механізм зведення валка"/>

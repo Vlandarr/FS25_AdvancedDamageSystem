@@ -5,6 +5,8 @@
 -- ADS_VehicleExclusionRequestEvent
 -- Client-to-server request from the fleet menu to exclude a vehicle from ADS or
 -- include it again. The rules below are shared by the menu buttons and the server.
+-- The setting for additional equipment uses the same flag. Meanwhile
+-- spec.playerExclusion keeps the player's own choice, which is what gets saved.
 
 ADS_VehicleExclusionEvent = {}
 local ADS_VehicleExclusionEvent_mt = Class(ADS_VehicleExclusionEvent, Event)
@@ -116,6 +118,30 @@ local function isInService(spec)
     return false
 end
 
+--- Server: exclude a vehicle because of a setting, or return it to the player's own
+--- choice. A workshop job is cancelled first, which refunds the unfinished work.
+function ADS_VehicleExclusionEvent.setExcludedBySetting(vehicle, isExcluded)
+    local spec, setExcluded = getExclusionTarget(vehicle)
+    if spec == nil or setExcluded == nil or not vehicle.isServer
+        or (spec.playerExclusion ~= nil) == isExcluded then return false end
+    if not isExcluded then
+        local wasExcluded = spec.playerExclusion
+        spec.playerExclusion = nil
+        if not wasExcluded then setExcluded(vehicle, false) end
+        return true
+    end
+    if spec.workOrder ~= nil then
+        local _, reason = ADS_Maintenance.cancelWorkOrder(vehicle)
+        if reason == "refundFailed" then return false end
+    elseif isInService(spec) then
+        ADS_Maintenance.cancelService(vehicle)
+    end
+    local wasExcluded = spec.isExcludedByPlayer == true
+    setExcluded(vehicle, true)
+    spec.playerExclusion = wasExcluded
+    return true
+end
+
 -- Admins and the farm manager of the owning farm may change the flag.
 local function isFarmManager(userId, farmId)
     local farm = userId ~= nil and g_farmManager ~= nil and g_farmManager:getFarmById(farmId) or nil
@@ -137,6 +163,8 @@ function ADS_VehicleExclusionRequestEvent.canSetExcluded(vehicle, isExcluded)
     if spec == nil or setExcluded == nil or (spec.isExcludedByPlayer == true) == (isExcluded == true) then
         return false
     end
+    if ADS_ServicePoints ~= nil and ADS_ServicePoints.isMaintenanceDisabled ~= nil
+        and ADS_ServicePoints.isMaintenanceDisabled(vehicle) then return false end
     -- A running workshop job keeps the vehicle in ADS until it finishes.
     return not isExcluded or not isInService(spec)
 end

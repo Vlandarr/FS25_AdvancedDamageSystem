@@ -954,6 +954,9 @@ local function tryRegisterImplement(vehicle)
 
     if ADS_Main.registerTrackedVehicle(vehicle) then
         spec.registeredUniqueId = vehicle.uniqueId
+        if ADS_ServicePoints ~= nil and ADS_ServicePoints.updateOptionalMaintenance ~= nil then
+            ADS_ServicePoints.updateOptionalMaintenance(vehicle)
+        end
         -- Loaders use this schedule for their own grease, including when parked detached.
         if ADS_ImplementState.isTractorFrontLoader(vehicle) then return true end
         if vehicle.isServer and ADS_UsedVehicles ~= nil then
@@ -1543,7 +1546,8 @@ function M:saveToXMLFile(xmlFile, key, usedModNames)
         vehicleKey = vehicleKey:gsub("%." .. escapedModName .. "$", "")
     end
     local saveKey = vehicleKey .. SAVE_SECTION
-    xmlFile:setValue(saveKey .. "#isExcludedByPlayer", spec.isExcludedByPlayer == true)
+    xmlFile:setValue(saveKey .. "#isExcludedByPlayer",
+        (spec.playerExclusion == nil and spec.isExcludedByPlayer or spec.playerExclusion) == true)
 
     local schedule = spec.adsUpdateSchedule
     local inactiveMode = (schedule ~= nil and schedule.slow == true)
@@ -1750,7 +1754,8 @@ function M:setADSImplementPlayerExcluded(excluded)
     end
 
     local isExcluded = excluded == true
-    if spec.isExcludedByPlayer == isExcluded then
+    -- The setting for additional equipment can hold the flag (ADS_VehicleExclusionEvent).
+    if spec.isExcludedByPlayer == isExcluded or spec.playerExclusion ~= nil then
         return false
     end
 

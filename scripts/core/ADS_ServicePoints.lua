@@ -4699,6 +4699,8 @@ end
 --     ADS_ServicePoints.registerServiceAssembly(host, {
 --         targets = {engine1, engine2},
 --         electricalTargets = {engine1, engine2},
+--         optionalMaintenance = true,
+--         mainTarget = engine1,
 --         resolve = function(host, player, context)
 --             return myMod.isAtSecondEngine(host, player, context.current) and engine2 or engine1
 --         end
@@ -4711,6 +4713,16 @@ end
 --                    tools use the root vehicle for every other target, as usual.
 -- resolve            chooses the target for a look at the host's body. A look at
 --                    another target's own body already names that target.
+-- optionalMaintenance  optional: true lets the server's setting "Maintenance for
+--                    additional equipment" decide which targets ADS maintains: all,
+--                    only mainTarget, or none. Set it for equipment that players may
+--                    not expect to service. ADS treats the others like vehicles that
+--                    a player excluded, so the machine must work without ADS data;
+--                    target:getIsADSExcluded() tells. Vehicles outside such an
+--                    assembly never follow the setting.
+-- mainTarget         optional: the host if it is a target, else the first target.
+--                    While only it is maintained, a look at the host's body always
+--                    means this target and resolve is not asked.
 --
 -- Register on the server and on every client, and again after an object was
 -- replaced. A target counts only while it is attached to the host, directly or
@@ -4787,6 +4799,21 @@ local function isAssemblyTarget(assembly, object, purpose)
     return object ~= nil and getTargetSet(assembly, purpose)[object] == true and getAssembly(object) == assembly
 end
 
+local function isMaintained(assembly, target)
+    local choice = assembly.isOptional and ADS_Config.MAINTENANCE.ADDITIONAL_EQUIPMENT or nil
+    return choice ~= ADS_Config.ADDITIONAL_EQUIPMENT.NONE
+        and (choice ~= ADS_Config.ADDITIONAL_EQUIPMENT.MAIN or target == assembly.mainTarget)
+end
+
+-- The server excludes a target or returns it to the player's own choice. ADS has
+-- loaded the vehicle completely once it is in the fleet, and calls again then.
+local function updateMaintenance(target)
+    if ADS_VehicleExclusionEvent == nil or not target.isServer or not isLiveObject(target)
+        or ADS_Main == nil or ADS_Main.vehicles == nil or ADS_Main.vehicles[target.uniqueId] ~= target
+        or (g_currentMission ~= nil and g_currentMission.isExitingGame) then return end
+    ADS_VehicleExclusionEvent.setExcludedBySetting(target, M.isMaintenanceDisabled(target))
+end
+
 -- A charger or jumper lead must not stay on a target that ADS no longer addresses.
 -- Call this before the assembly is removed. A target on its own keeps its leads,
 -- except when the body they hang from is deleted.
@@ -4800,6 +4827,12 @@ local function releaseElectricalTargets(assembly, kept, isHostDeleted)
     end
 end
 
+local function endAssembly(assembly, isHostDeleted)
+    releaseElectricalTargets(assembly, nil, isHostDeleted)
+    removeAssembly(assembly)
+    for target in pairs(assembly.targets) do updateMaintenance(target) end
+end
+
 local function buildAssembly(host, definition)
     if not isLiveObject(host) then return nil, "invalidHost" end
     if type(definition) ~= "table" or type(definition.targets) ~= "table" or #definition.targets == 0
@@ -4807,12 +4840,12 @@ local function buildAssembly(host, definition)
         or type(definition.resolve) ~= "function" then
         return nil, "invalidDefinition"
     end
-    local assembly = {host = host, targets = {}, electricalTargets = {}, resolve = definition.resolve}
+    local assembly = {host = host, targets = {}, electricalTargets = {}, resolve = definition.resolve,
+        isOptional = definition.optionalMaintenance == true}
     local function isTaken(object)
         local owner = assemblyByMember[object]
         if owner ~= nil and not isLiveObject(owner.host) then
-            releaseElectricalTargets(owner)
-            removeAssembly(owner)
+            endAssembly(owner)
             owner = nil
         end
         return owner ~= nil and owner.host ~= host
@@ -4832,6 +4865,8 @@ local function buildAssembly(host, definition)
         end
         assembly.electricalTargets[target] = true
     end
+    assembly.mainTarget = definition.mainTarget or (assembly.targets[host] and host) or definition.targets[1]
+    if not assembly.targets[assembly.mainTarget] then return nil, "invalidMainTarget" end
     return assembly
 end
 
@@ -4851,6 +4886,10 @@ function M.registerServiceAssembly(host, definition)
     assemblies[host] = assembly
     assemblyByMember[host] = assembly
     for target in pairs(assembly.targets) do assemblyByMember[target] = assembly end
+    for target in pairs(previous ~= nil and previous.targets or {}) do
+        if not assembly.targets[target] then updateMaintenance(target) end
+    end
+    for target in pairs(assembly.targets) do updateMaintenance(target) end
     return true
 end
 
@@ -4858,8 +4897,7 @@ end
 function M.unregisterServiceAssembly(host)
     local assembly = host ~= nil and assemblies[host] or nil
     if assembly == nil then return false end
-    releaseElectricalTargets(assembly)
-    removeAssembly(assembly)
+    endAssembly(assembly)
     return true
 end
 
@@ -4870,9 +4908,15 @@ end
 function M.resolveServiceTarget(object, player, context)
     local assembly = getAssembly(object)
     if assembly == nil then return object, false end
-    if not isAssemblyTarget(assembly, context.current) then context.current = nil end
+    if not isAssemblyTarget(assembly, context.current) or not isMaintained(assembly, context.current) then
+        context.current = nil
+    end
     if context.isRetained and context.current ~= nil then return context.current, true end
-    if object ~= assembly.host then return object, true end
+    if object ~= assembly.host then return isMaintained(assembly, object) and object or nil, true end
+    if not isMaintained(assembly) then
+        local main = assembly.mainTarget
+        return isMaintained(assembly, main) and isAssemblyTarget(assembly, main) and main or nil, true
+    end
     local ok, target = pcall(assembly.resolve, assembly.host, player, context)
     if not ok then
         warnAssembly(assembly.resolve, "resolve failed: %s", tostring(target))
@@ -4883,6 +4927,26 @@ function M.resolveServiceTarget(object, player, context)
         return nil, true
     end
     return target, true
+end
+
+--- Whether the setting for additional equipment takes this object out of ADS.
+--- It applies as long as the object is registered, attached or not.
+function M.isMaintenanceDisabled(object)
+    local assembly = assemblyByMember[object]
+    return assembly ~= nil and assembly.targets[object] == true and not isMaintained(assembly, object)
+end
+
+--- After the setting changed, or for one vehicle that ADS has just finished loading.
+function M.updateOptionalMaintenance(vehicle)
+    if vehicle ~= nil then
+        if assemblyByMember[vehicle] ~= nil then updateMaintenance(vehicle) end
+        return
+    end
+    for _, assembly in pairs(assemblies) do
+        if assembly.isOptional then
+            for target in pairs(assembly.targets) do updateMaintenance(target) end
+        end
+    end
 end
 
 --- Whether ADS addresses this object itself instead of its root vehicle.
@@ -4919,8 +4983,7 @@ function M.onVehicleDelete(vehicle)
     local assembly = assemblyByMember[vehicle]
     if assembly == nil then return end
     if assembly.host == vehicle then
-        releaseElectricalTargets(assembly, nil, true)
-        removeAssembly(assembly)
+        endAssembly(assembly, true)
         return
     end
     assemblyByMember[vehicle], assembly.targets[vehicle], assembly.electricalTargets[vehicle] = nil, nil, nil
